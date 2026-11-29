@@ -126,12 +126,63 @@ function normalizeShuffleIds(
   return buildShuffleOrder(queueTracks, activeTrackId)
 }
 
+function resolveEffectiveQueueOrder(
+  queueTracks: MobileTrack[],
+  shuffle: boolean,
+  shuffleOrderIds: number[],
+  activeTrack: MobileTrack | null
+): { ordered: MobileTrack[]; activeIndex: number } {
+  const base =
+    queueTracks.length > 0 ? queueTracks : activeTrack ? [activeTrack] : []
+  if (base.length === 0) {
+    return { ordered: [], activeIndex: 0 }
+  }
+
+  let ordered = base
+  if (shuffle && shuffleOrderIds.length > 0) {
+    const byId = new Map(base.map((t) => [t.id, t]))
+    const seen = new Set<number>()
+    const shuffled: MobileTrack[] = []
+    for (const id of shuffleOrderIds) {
+      if (seen.has(id)) continue
+      const track = byId.get(id)
+      if (track) {
+        seen.add(id)
+        shuffled.push(track)
+      }
+    }
+    for (const track of base) {
+      if (!seen.has(track.id)) {
+        shuffled.push(track)
+      }
+    }
+    ordered = shuffled
+  }
+
+  const idx = activeTrack ? ordered.findIndex((t) => t.id === activeTrack.id) : 0
+  return { ordered, activeIndex: idx >= 0 ? idx : 0 }
+}
+
 export const usePlayerStore = create<PlayerState>((set, get) => {
   let lyricsRequestSeq = 0
   let paletteRequestSeq = 0
   let seekLockUntilMs = 0
   let pendingSeekSec: number | null = null
   const backfilledDurationIds = new Set<number>()
+
+  const syncNativeQueue = () => {
+    const { queueTracks, shuffle, shuffleOrderIds, activeTrack, repeatMode } = get()
+    if (!activeTrack) return
+    const { ordered, activeIndex } = resolveEffectiveQueueOrder(
+      queueTracks,
+      shuffle,
+      shuffleOrderIds,
+      activeTrack
+    )
+    if (ordered.length > 0) {
+      void mobileAudioEngine.syncQueuePreservingCurrent(ordered, activeIndex, repeatMode)
+    }
+  }
 
   const refreshResolvedPalette = () => {
     const { activeTrack, dynamicThemeEnabled, accentPreset } = get()
@@ -260,6 +311,38 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         void get().skipNext('natural-end')
       })
 
+      const unsubTrackChanged = mobileAudioEngine.onTrackChanged((nextTrack) => {
+        const prev = get()
+        const nextHistory =
+          prev.activeTrack && prev.activeTrack.id !== nextTrack.id
+            ? [prev.activeTrack, ...prev.historyStack].slice(0, 50)
+            : prev.historyStack
+
+        pendingSeekSec = null
+        seekLockUntilMs = 0
+
+        set({
+          activeTrack: nextTrack,
+          historyStack: nextHistory,
+          currentTime: 0,
+          duration: nextTrack.duration,
+          playbackError: null,
+          lyricsState: { ...EMPTY_LYRICS }
+        })
+        refreshResolvedPalette()
+
+        void recordTrackPlay(nextTrack.id)
+          .then((played) => {
+            if (played) {
+              get().syncUpdatedTrack(played)
+            }
+            if (get().nowPlayingView === 'lyrics' && get().nowPlayingOpen) {
+              void get().loadLyricsForTrack(played ?? nextTrack)
+            }
+          })
+          .catch(() => {})
+      })
+
       if (shouldAutoCheck) {
         void get().checkForUpdates()
       }
@@ -267,6 +350,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       return () => {
         unsubTick()
         unsubEnded()
+        unsubTrackChanged()
       }
     },
 
@@ -308,7 +392,13 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       refreshResolvedPalette()
 
       try {
-        await mobileAudioEngine.loadAndPlay(track)
+        const { ordered, activeIndex } = resolveEffectiveQueueOrder(
+          nextQueue,
+          prev.shuffle,
+          nextShuffleIds,
+          track
+        )
+        await mobileAudioEngine.setQueueAndPlay(ordered, activeIndex, prev.repeatMode)
         const played = await recordTrackPlay(track.id)
         if (played) {
           get().syncUpdatedTrack(played)
@@ -447,6 +537,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
           : []
       set({ shuffle: nextShuffle, shuffleOrderIds: nextOrder })
       void setSetting('shuffle', nextShuffle)
+      syncNativeQueue()
     },
 
     cycleRepeatMode: () => {
@@ -455,6 +546,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         current === 'off' ? 'all' : current === 'all' ? 'one' : 'off'
       set({ repeatMode: next })
       void setSetting('repeatMode', next)
+      mobileAudioEngine.setRepeatMode(next)
     },
 
     playNextInQueue: (track) => {
@@ -505,6 +597,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       }
 
       set({ queueTracks: nextQueue, shuffleOrderIds: nextShuffleIds })
+      syncNativeQueue()
     },
 
     addToQueue: (track) => {
@@ -517,6 +610,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
             ? [track.id, ...state.shuffleOrderIds.filter((id) => id !== track.id)]
             : state.shuffleOrderIds
           set({ queueTracks: nextQueue, shuffleOrderIds: nextShuffleIds })
+          syncNativeQueue()
         }
         return
       }
@@ -545,6 +639,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       }
 
       set({ queueTracks: nextQueue, shuffleOrderIds: nextShuffleIds })
+      syncNativeQueue()
     },
 
     playFromQueueIndex: async (index) => {
@@ -564,6 +659,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         ? state.shuffleOrderIds.filter((id) => id !== target.id)
         : state.shuffleOrderIds
       set({ queueTracks: nextQueue, shuffleOrderIds: nextShuffleIds })
+      syncNativeQueue()
     },
 
     removeFromQueue: (trackId) => {
@@ -575,6 +671,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         ? state.shuffleOrderIds.filter((id) => id !== trackId)
         : state.shuffleOrderIds
       set({ queueTracks: nextQueue, shuffleOrderIds: nextShuffleIds })
+      syncNativeQueue()
     },
 
     clearUpcomingQueue: () => {
@@ -603,12 +700,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
           ? filteredQueue
           : [active, ...filteredQueue]
         set({ queueTracks: nextQueue, shuffleOrderIds: keptIds })
+        syncNativeQueue()
         return
       }
 
       const activeIdx = state.queueTracks.findIndex((t) => t.id === active.id)
       const nextQueue = activeIdx !== -1 ? state.queueTracks.slice(0, activeIdx + 1) : [active]
       set({ queueTracks: nextQueue })
+      syncNativeQueue()
     },
 
     syncUpdatedTrack: (track) => {

@@ -13,7 +13,7 @@ Built for everyday offline listening on the go, with folder-based music importin
 Download the latest `.apk` from the [**Releases**](https://github.com/davide108/pulsedeck-mobile/releases/latest) page:
 
 ### Android
-- **`PulseDeck-Mobile-v0.1.4.apk`** — Direct Android installer
+- **`PulseDeck-Mobile-v0.1.5.apk`** — Direct Android installer
 
 > **Android Installation Note:** Open the downloaded `.apk` on your phone. If prompted on first install, allow **Install unknown apps** for your browser or file manager, then tap **Install**.
 

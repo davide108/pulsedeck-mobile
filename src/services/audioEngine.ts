@@ -1,12 +1,16 @@
 import {
-  createAudioPlayer,
+  createAudioPlaylist,
+  requestNotificationPermissionsAsync,
   setAudioModeAsync,
   setIsAudioActiveAsync,
-  type AudioPlayer,
-  type AudioStatus
+  type AudioLockScreenOptions,
+  type AudioMetadata,
+  type AudioPlaylist,
+  type AudioPlaylistLoopMode,
+  type AudioPlaylistStatus
 } from 'expo-audio'
-import { AppState, type NativeEventSubscription } from 'react-native'
-import type { MobileTrack } from '../shared/types'
+import { Platform } from 'react-native'
+import type { MobileTrack, RepeatMode } from '../shared/types'
 
 export interface PlaybackTickSnapshot {
   isPlaying: boolean
@@ -19,69 +23,145 @@ export interface PlaybackTickSnapshot {
 
 type TickListener = (snapshot: PlaybackTickSnapshot) => void
 type EndedListener = () => void
+type TrackChangedListener = (track: MobileTrack) => void
+
+const MAX_NATIVE_BEFORE = 50
+const MAX_NATIVE_AFTER = 200
+
+const LOCK_SCREEN_OPTIONS: AudioLockScreenOptions = {
+  showNextTrack: true,
+  showPreviousTrack: true,
+  showSeekForward: false,
+  showSeekBackward: false
+}
+
+function mapRepeatToLoopMode(repeatMode: RepeatMode): AudioPlaylistLoopMode {
+  if (repeatMode === 'one') return 'single'
+  if (repeatMode === 'all') return 'all'
+  return 'none'
+}
+
+function buildLockScreenMetadata(track: MobileTrack): AudioMetadata {
+  return {
+    title: track.title,
+    artist: track.artist,
+    albumTitle: track.album,
+    ...(track.artworkUri ? { artworkUrl: track.artworkUri } : {})
+  }
+}
+
+function sliceNativeWindow(
+  orderedTracks: MobileTrack[],
+  activeIndex: number
+): { windowTracks: MobileTrack[]; windowActiveIndex: number } {
+  if (orderedTracks.length === 0) {
+    return { windowTracks: [], windowActiveIndex: 0 }
+  }
+  const safeIndex = Math.max(0, Math.min(orderedTracks.length - 1, activeIndex))
+  const start = Math.max(0, safeIndex - MAX_NATIVE_BEFORE)
+  const end = Math.min(orderedTracks.length, safeIndex + MAX_NATIVE_AFTER + 1)
+  return {
+    windowTracks: orderedTracks.slice(start, end),
+    windowActiveIndex: safeIndex - start
+  }
+}
 
 class MobileAudioEngine {
-  private player: AudioPlayer | null = null
+  private playlist: AudioPlaylist | null = null
   private initialized = false
+  private notificationPermissionRequested = false
+  private lockScreenActive = false
   private finishedEmitted = false
-  private currentlyPlaying = false
   private currentTrack: MobileTrack | null = null
+  private windowTracks: MobileTrack[] = []
+  private currentWindowIndex = 0
   private tickListeners = new Set<TickListener>()
   private endedListeners = new Set<EndedListener>()
-  private subscription: { remove: () => void } | null = null
-  private appStateSub: NativeEventSubscription | null = null
+  private trackChangedListeners = new Set<TrackChangedListener>()
+  private statusSub: { remove: () => void } | null = null
+  private trackChangedSub: { remove: () => void } | null = null
 
-  async ensureReady(): Promise<AudioPlayer> {
+  async ensureReady(): Promise<AudioPlaylist> {
     if (!this.initialized) {
       this.initialized = true
       await setAudioModeAsync({
         playsInSilentMode: true,
         shouldPlayInBackground: true,
-        interruptionMode: 'doNotMix'
+        interruptionMode: 'doNotMixPersistent'
       }).catch(() => {})
 
-      if (!this.appStateSub) {
-        this.appStateSub = AppState.addEventListener('change', (nextState) => {
-          // If the user pauses/stops and leaves the app, remove stale lock-screen/notification controls
-          if (nextState === 'background' && !this.currentlyPlaying) {
-            this.clearLockScreenControlsSafe()
-          }
-        })
+      if (Platform.OS === 'android' && !this.notificationPermissionRequested) {
+        this.notificationPermissionRequested = true
+        await requestNotificationPermissionsAsync().catch(() => {})
       }
     }
 
-    if (!this.player) {
-      const player = createAudioPlayer(null, {
+    if (!this.playlist) {
+      const playlist = createAudioPlaylist({
+        sources: [],
         updateInterval: 250,
-        keepAudioSessionActive: false
+        loop: 'none'
       })
-      this.subscription = player.addListener('playbackStatusUpdate', (status: AudioStatus) => {
-        this.currentlyPlaying = Boolean(status.playing)
-        const snapshot: PlaybackTickSnapshot = {
-          isPlaying: Boolean(status.playing),
-          isLoaded: Boolean(status.isLoaded),
-          isBuffering: Boolean(status.isBuffering),
-          currentTime: Number.isFinite(status.currentTime) ? status.currentTime : 0,
-          duration: Number.isFinite(status.duration) ? status.duration : 0,
-          error: status.error ?? null
-        }
 
-        for (const listener of this.tickListeners) {
-          listener(snapshot)
-        }
+      this.statusSub = playlist.addListener(
+        'playlistStatusUpdate',
+        (status: AudioPlaylistStatus) => {
+          const rawError = (status as unknown as { error?: { message?: string } | string | null })
+            .error
+          const errorMessage =
+            typeof rawError === 'string'
+              ? rawError
+              : rawError && typeof rawError === 'object' && typeof rawError.message === 'string'
+                ? rawError.message
+                : null
 
-        if (status.didJustFinish && !this.finishedEmitted) {
-          this.finishedEmitted = true
-          this.currentlyPlaying = false
-          for (const listener of this.endedListeners) {
-            listener()
+          const snapshot: PlaybackTickSnapshot = {
+            isPlaying: Boolean(status.playing),
+            isLoaded: Boolean(status.isLoaded),
+            isBuffering: Boolean(status.isBuffering),
+            currentTime: Number.isFinite(status.currentTime) ? status.currentTime : 0,
+            duration: Number.isFinite(status.duration) ? status.duration : 0,
+            error: errorMessage
+          }
+
+          for (const listener of this.tickListeners) {
+            listener(snapshot)
+          }
+
+          if (status.didJustFinish && !this.finishedEmitted) {
+            this.finishedEmitted = true
+            for (const listener of this.endedListeners) {
+              listener()
+            }
           }
         }
-      })
-      this.player = player
+      )
+
+      this.trackChangedSub = playlist.addListener(
+        'trackChanged',
+        ({ currentIndex }: { previousIndex: number; currentIndex: number }) => {
+          const nextTrack = this.windowTracks[currentIndex]
+          if (!nextTrack) return
+          if (
+            currentIndex === this.currentWindowIndex &&
+            this.currentTrack?.id === nextTrack.id
+          ) {
+            return
+          }
+          this.currentWindowIndex = currentIndex
+          this.currentTrack = nextTrack
+          this.finishedEmitted = false
+          this.updateLockScreenMetadata(nextTrack)
+          for (const listener of this.trackChangedListeners) {
+            listener(nextTrack)
+          }
+        }
+      )
+
+      this.playlist = playlist
     }
 
-    return this.player
+    return this.playlist
   }
 
   onPlaybackTick(listener: TickListener): () => void {
@@ -98,98 +178,184 @@ class MobileAudioEngine {
     }
   }
 
-  async loadAndPlay(track: MobileTrack): Promise<void> {
+  onTrackChanged(listener: TrackChangedListener): () => void {
+    this.trackChangedListeners.add(listener)
+    return () => {
+      this.trackChangedListeners.delete(listener)
+    }
+  }
+
+  async setQueueAndPlay(
+    orderedTracks: MobileTrack[],
+    activeIndex: number,
+    repeatMode: RepeatMode
+  ): Promise<void> {
     await setIsAudioActiveAsync(true).catch(() => {})
-    const player = await this.ensureReady()
-    this.currentTrack = track
+    const playlist = await this.ensureReady()
+    const { windowTracks, windowActiveIndex } = sliceNativeWindow(orderedTracks, activeIndex)
+    const targetTrack = windowTracks[windowActiveIndex]
+    if (!targetTrack) return
+
+    const sameWindow =
+      windowTracks.length === this.windowTracks.length &&
+      windowTracks.every((t, i) => t.id === this.windowTracks[i]?.id)
+
     this.finishedEmitted = false
-    this.currentlyPlaying = true
-    player.replace({ uri: track.uri, name: track.title })
-    this.applyLockScreenMetadata(player, track)
-    player.play()
+    this.currentTrack = targetTrack
+    this.currentWindowIndex = windowActiveIndex
+    playlist.loop = mapRepeatToLoopMode(repeatMode)
+
+    if (sameWindow && playlist.trackCount === windowTracks.length) {
+      playlist.skipTo(windowActiveIndex)
+    } else {
+      this.windowTracks = windowTracks
+      playlist.clear()
+      for (const track of windowTracks) {
+        playlist.add({ uri: track.uri, name: track.title })
+      }
+      if (windowActiveIndex > 0) {
+        playlist.skipTo(windowActiveIndex)
+      }
+    }
+
+    this.ensureLockScreenSession(playlist, targetTrack)
+    playlist.play()
+  }
+
+  async syncQueuePreservingCurrent(
+    orderedTracks: MobileTrack[],
+    activeIndex: number,
+    repeatMode: RepeatMode
+  ): Promise<void> {
+    if (!this.playlist || !this.currentTrack) return
+    const playlist = this.playlist
+    const { windowTracks, windowActiveIndex } = sliceNativeWindow(orderedTracks, activeIndex)
+    const targetTrack = windowTracks[windowActiveIndex]
+    if (!targetTrack || targetTrack.id !== this.currentTrack.id) return
+
+    playlist.loop = mapRepeatToLoopMode(repeatMode)
+
+    const nativeCount = playlist.trackCount
+    const nativeCur = playlist.currentIndex
+    if (nativeCount === 0 || nativeCur < 0 || nativeCur >= nativeCount) {
+      return
+    }
+
+    // Update expected window state before mutating so trackChanged echoes are ignored
+    this.windowTracks = windowTracks
+    this.currentWindowIndex = windowActiveIndex
+
+    // Remove items after the currently playing track
+    for (let i = nativeCount - 1; i > nativeCur; i--) {
+      playlist.remove(i)
+    }
+    // Remove items before the currently playing track (shifts current track to index 0)
+    for (let i = nativeCur - 1; i >= 0; i--) {
+      playlist.remove(i)
+    }
+    // Insert tracks preceding the active track (shifts current track to windowActiveIndex)
+    for (let i = 0; i < windowActiveIndex; i++) {
+      const t = windowTracks[i]
+      playlist.insert({ uri: t.uri, name: t.title }, i)
+    }
+    // Append tracks following the active track
+    for (let i = windowActiveIndex + 1; i < windowTracks.length; i++) {
+      const t = windowTracks[i]
+      playlist.add({ uri: t.uri, name: t.title })
+    }
+  }
+
+  setRepeatMode(repeatMode: RepeatMode): void {
+    if (!this.playlist) return
+    this.playlist.loop = mapRepeatToLoopMode(repeatMode)
   }
 
   async play(): Promise<void> {
     await setIsAudioActiveAsync(true).catch(() => {})
-    const player = await this.ensureReady()
-    this.currentlyPlaying = true
+    const playlist = await this.ensureReady()
     if (this.currentTrack) {
-      this.applyLockScreenMetadata(player, this.currentTrack)
+      this.ensureLockScreenSession(playlist, this.currentTrack)
     }
-    player.play()
+    playlist.play()
   }
 
   pause(): void {
-    this.currentlyPlaying = false
-    this.player?.pause()
+    this.playlist?.pause()
   }
 
   async stopAndClearSession(): Promise<void> {
-    this.currentlyPlaying = false
     this.currentTrack = null
+    this.windowTracks = []
+    this.currentWindowIndex = 0
     this.finishedEmitted = false
+    this.lockScreenActive = false
     try {
-      this.player?.pause()
+      this.playlist?.pause()
+      this.playlist?.clear()
     } catch {
-      // Ignore pause errors if idle
+      // Ignore pause/clear errors if idle
     }
     this.clearLockScreenControlsSafe()
     await setIsAudioActiveAsync(false).catch(() => {})
   }
 
   async seekTo(seconds: number): Promise<void> {
-    const player = await this.ensureReady()
+    const playlist = await this.ensureReady()
     const target = Math.max(0, Number.isFinite(seconds) ? seconds : 0)
     this.finishedEmitted = false
-    await player.seekTo(target)
+    await playlist.seekTo(target)
   }
 
   updateLockScreenMetadata(track: MobileTrack): void {
     this.currentTrack = track
-    if (!this.player) return
-    this.applyLockScreenMetadata(this.player, track)
-  }
-
-  private clearLockScreenControlsSafe(): void {
+    if (!this.playlist) return
     try {
-      this.player?.clearLockScreenControls()
+      if (this.lockScreenActive) {
+        this.playlist.updateLockScreenMetadata(buildLockScreenMetadata(track))
+      } else {
+        this.ensureLockScreenSession(this.playlist, track)
+      }
     } catch {
-      // Optional on unsupported platforms
+      // Optional on unsupported targets
     }
   }
 
-  private applyLockScreenMetadata(player: AudioPlayer, track: MobileTrack): void {
+  private ensureLockScreenSession(playlist: AudioPlaylist, track: MobileTrack): void {
+    const metadata = buildLockScreenMetadata(track)
     try {
-      player.setActiveForLockScreen(
-        true,
-        {
-          title: track.title,
-          artist: track.artist,
-          albumTitle: track.album,
-          ...(track.artworkUri ? { artworkUrl: track.artworkUri } : {})
-        },
-        {
-          showSeekForward: true,
-          showSeekBackward: true,
-          seekForwardIntervalSeconds: 10,
-          seekBackwardIntervalSeconds: 10
-        }
-      )
+      if (!this.lockScreenActive) {
+        playlist.setActiveForLockScreen(true, metadata, LOCK_SCREEN_OPTIONS)
+        this.lockScreenActive = true
+      } else {
+        playlist.updateLockScreenMetadata(metadata)
+      }
     } catch {
       // Lock screen metadata is optional on unsupported targets
     }
   }
 
+  private clearLockScreenControlsSafe(): void {
+    try {
+      this.playlist?.clearLockScreenControls()
+    } catch {
+      // Optional on unsupported platforms
+    }
+  }
+
   dispose(): void {
-    this.appStateSub?.remove()
-    this.appStateSub = null
-    this.subscription?.remove()
-    this.subscription = null
+    this.statusSub?.remove()
+    this.statusSub = null
+    this.trackChangedSub?.remove()
+    this.trackChangedSub = null
     this.clearLockScreenControlsSafe()
-    this.player?.remove()
-    this.player = null
+    this.lockScreenActive = false
+    this.playlist?.destroy()
+    this.playlist = null
+    this.windowTracks = []
+    this.currentTrack = null
     this.tickListeners.clear()
     this.endedListeners.clear()
+    this.trackChangedListeners.clear()
   }
 }
 
