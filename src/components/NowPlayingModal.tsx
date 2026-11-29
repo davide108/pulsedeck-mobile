@@ -14,7 +14,6 @@ import {
   Animated,
   Image,
   Modal,
-  PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -163,7 +162,6 @@ export function NowPlayingModal() {
   const barWindowXRef = useRef<number | null>(null)
   const barWidthRef = useRef(0)
 
-  const modalTranslateY = useRef(new Animated.Value(0)).current
   const artworkScaleAnim = useRef(new Animated.Value(isPlaying ? 1 : 0.9)).current
   const playRadiusAnim = useRef(new Animated.Value(isPlaying ? 20 : 34)).current
   const playScaleAnim = useRef(new Animated.Value(1)).current
@@ -181,12 +179,11 @@ export function NowPlayingModal() {
 
   useEffect(() => {
     if (open) {
-      modalTranslateY.setValue(0)
-      const timer = setTimeout(measureSeekBar, 140)
+      const timer = setTimeout(measureSeekBar, 320)
       return () => clearTimeout(timer)
     }
     return undefined
-  }, [open, viewMode, measureSeekBar, modalTranslateY])
+  }, [open, viewMode, measureSeekBar])
 
   useEffect(() => {
     Animated.spring(artworkScaleAnim, {
@@ -203,45 +200,6 @@ export function NowPlayingModal() {
       bounciness: 8
     }).start()
   }, [isPlaying, artworkScaleAnim, playRadiusAnim])
-
-  const dismissPanResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => false,
-        onMoveShouldSetPanResponder: (_evt, gs) =>
-          gs.dy > 8 && Math.abs(gs.dy) > Math.abs(gs.dx) * 1.15,
-        onPanResponderMove: (_evt, gs) => {
-          modalTranslateY.setValue(Math.max(0, gs.dy))
-        },
-        onPanResponderRelease: (_evt, gs) => {
-          if (gs.dy > 110 || gs.vy > 0.85) {
-            Animated.timing(modalTranslateY, {
-              toValue: windowHeight,
-              duration: 180,
-              useNativeDriver: true
-            }).start(() => {
-              setNowPlayingOpen(false)
-            })
-          } else {
-            Animated.spring(modalTranslateY, {
-              toValue: 0,
-              useNativeDriver: true,
-              speed: 22,
-              bounciness: 7
-            }).start()
-          }
-        },
-        onPanResponderTerminate: () => {
-          Animated.spring(modalTranslateY, {
-            toValue: 0,
-            useNativeDriver: true,
-            speed: 22,
-            bounciness: 7
-          }).start()
-        }
-      }),
-    [modalTranslateY, setNowPlayingOpen, windowHeight]
-  )
 
   const parsedLines = useMemo(() => {
     if (!lyricsState.record?.syncedLyrics) return []
@@ -309,7 +267,15 @@ export function NowPlayingModal() {
   const artists = parseArtistList(activeTrack.artist)
   const artworkSize = Math.min(276, Math.max(204, Math.round(windowHeight * 0.3)))
   const heroMinHeight = Math.max(540, windowHeight - 140)
-  const nextUpcomingTrack = upcomingEntries[0]?.track ?? null
+  const visibleUpcoming = upcomingEntries.slice(0, 10)
+  const nextUpcomingTrack = visibleUpcoming[0]?.track ?? null
+  const THUMB_SIZE = 14
+  const THUMB_EDGE_INSET = 3
+  const usableThumbTravel = Math.max(0, barWidth - THUMB_SIZE - THUMB_EDGE_INSET * 2)
+  const thumbLeft =
+    barWidth > THUMB_SIZE + THUMB_EDGE_INSET * 2
+      ? THUMB_EDGE_INSET + progressRatio * usableThumbTravel
+      : 0
 
   const animateSeekBar = (active: boolean) => {
     Animated.spring(seekTrackHeightAnim, {
@@ -400,8 +366,8 @@ export function NowPlayingModal() {
               styles.scrubPill,
               {
                 left: Math.min(
-                  Math.max(progressRatio * barWidth - 28, 0),
-                  Math.max(0, barWidth - 56)
+                  Math.max(progressRatio * barWidth - 30, 0),
+                  Math.max(0, barWidth - 60)
                 ),
                 backgroundColor: resolvedPalette.softBg,
                 borderColor: resolvedPalette.border
@@ -414,25 +380,27 @@ export function NowPlayingModal() {
           </View>
         )}
 
-        <Animated.View style={[styles.seekTrack, { height: seekTrackHeightAnim }]}>
-          <View
-            style={[
-              styles.seekFill,
-              { width: `${progressRatio * 100}%`, backgroundColor: resolvedPalette.glow }
-            ]}
-          />
+        <View style={styles.seekBarFrame}>
+          <Animated.View style={[styles.seekTrack, { height: seekTrackHeightAnim }]}>
+            <View
+              style={[
+                styles.seekFill,
+                { width: `${progressRatio * 100}%`, backgroundColor: resolvedPalette.glow }
+              ]}
+            />
+          </Animated.View>
           <Animated.View
             style={[
               styles.seekThumb,
               {
-                left: `${progressRatio * 100}%`,
+                left: thumbLeft,
                 backgroundColor: resolvedPalette.glow,
                 shadowColor: resolvedPalette.glow,
                 transform: [{ scale: seekThumbScaleAnim }]
               }
             ]}
           />
-        </Animated.View>
+        </View>
       </View>
 
       <View style={styles.timeRow}>
@@ -552,7 +520,7 @@ export function NowPlayingModal() {
             ]}
           >
             <Text style={[styles.queueCountText, { color: resolvedPalette.glow }]}>
-              {upcomingEntries.length}
+              {visibleUpcoming.length}
             </Text>
           </View>
         </View>
@@ -605,17 +573,17 @@ export function NowPlayingModal() {
         </View>
       </View>
 
-      {upcomingEntries.length === 0 ? (
+      {visibleUpcoming.length === 0 ? (
         <View style={styles.queueEmpty}>
           <Ionicons name="musical-notes-outline" size={24} color={THEME.textDim} />
           <Text style={styles.queueEmptyTitle}>No upcoming tracks</Text>
           <Text style={styles.queueEmptyHint}>
-            Use &quot;Play Next&quot; or &quot;Add to Queue&quot; from any track menu.
+            Use &quot;Add to Queue&quot; from any track menu.
           </Text>
         </View>
       ) : (
         <View style={styles.queueList}>
-          {upcomingEntries.map((entry, idx) => (
+          {visibleUpcoming.map((entry, idx) => (
             <Pressable
               key={`${entry.track.id}-${entry.queueIndex}-${idx}`}
               onPress={() => void playFromQueueIndex(entry.queueIndex)}
@@ -649,6 +617,11 @@ export function NowPlayingModal() {
               </Pressable>
             </Pressable>
           ))}
+          {upcomingEntries.length > 10 && (
+            <Text style={styles.queueCapNote}>
+              Showing next 10 of {upcomingEntries.length} queued tracks
+            </Text>
+          )}
         </View>
       )}
     </>
@@ -662,9 +635,7 @@ export function NowPlayingModal() {
       onRequestClose={() => setNowPlayingOpen(false)}
     >
       <View style={styles.modalBackdrop}>
-        <Animated.View
-          style={[styles.root, { transform: [{ translateY: modalTranslateY }] }]}
-        >
+        <View style={styles.root}>
           {/* Adaptive Glassmorphic Artwork Atmosphere */}
           {activeTrack.artworkUri ? (
             <Image
@@ -689,76 +660,69 @@ export function NowPlayingModal() {
           />
 
           <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-            {/* Swipe-down Drag Pill & Top Header */}
-            <View {...dismissPanResponder.panHandlers}>
-              <View style={styles.dragPillWrap}>
-                <View style={styles.dragPill} />
-              </View>
+            {/* Top Header */}
+            <View style={styles.header}>
+              <SpringPressButton
+                onPress={() => setNowPlayingOpen(false)}
+                accessibilityLabel="Dismiss now playing"
+                style={styles.headerIconBtn}
+              >
+                <Ionicons name="chevron-down" size={23} color={THEME.text} />
+              </SpringPressButton>
 
-              <View style={styles.header}>
-                <SpringPressButton
-                  onPress={() => setNowPlayingOpen(false)}
-                  accessibilityLabel="Dismiss now playing"
-                  style={styles.headerIconBtn}
-                >
-                  <Ionicons name="chevron-down" size={23} color={THEME.text} />
-                </SpringPressButton>
-
-                <View style={styles.segmented}>
-                  {(
-                    [
-                      { id: 'artwork', label: 'Player' },
-                      { id: 'queue', label: 'Queue' },
-                      { id: 'lyrics', label: 'Lyrics' }
-                    ] as const
-                  ).map((seg) => {
-                    const active = viewMode === seg.id
-                    return (
-                      <Pressable
-                        key={seg.id}
-                        onPress={() => setNowPlayingOpen(true, seg.id)}
+              <View style={styles.segmented}>
+                {(
+                  [
+                    { id: 'artwork', label: 'Player' },
+                    { id: 'lyrics', label: 'Lyrics' }
+                  ] as const
+                ).map((seg) => {
+                  const active = viewMode === seg.id
+                  return (
+                    <Pressable
+                      key={seg.id}
+                      onPress={() => setNowPlayingOpen(true, seg.id)}
+                      style={[
+                        styles.segmentBtn,
+                        active && {
+                          backgroundColor: resolvedPalette.softBg,
+                          borderColor: resolvedPalette.border,
+                          borderWidth: 1
+                        }
+                      ]}
+                    >
+                      <Text
                         style={[
-                          styles.segmentBtn,
-                          active && {
-                            backgroundColor: resolvedPalette.softBg,
-                            borderColor: resolvedPalette.border,
-                            borderWidth: 1
-                          }
+                          styles.segmentLabel,
+                          active && { color: resolvedPalette.glow }
                         ]}
                       >
-                        <Text
-                          style={[
-                            styles.segmentLabel,
-                            active && { color: resolvedPalette.glow }
-                          ]}
-                        >
-                          {seg.label}
-                        </Text>
-                      </Pressable>
-                    )
-                  })}
-                </View>
+                        {seg.label}
+                      </Text>
+                    </Pressable>
+                  )
+                })}
+              </View>
 
-                <View style={styles.headerRightActions}>
-                  <SpringPressButton
-                    onPress={() => void openTrackDetails(activeTrack)}
-                    accessibilityLabel="Song details"
-                    style={styles.headerIconBtn}
-                  >
-                    <Ionicons
-                      name="information-circle-outline"
-                      size={21}
-                      color={THEME.text}
-                    />
-                  </SpringPressButton>
-                  <SpringPressButton
-                    onPress={() => setActionTrack(activeTrack)}
-                    accessibilityLabel="More track actions"
-                    style={styles.headerIconBtn}
-                  >
-                    <Ionicons name="ellipsis-horizontal" size={20} color={THEME.text} />
-                  </SpringPressButton>
-                </View>
+              <View style={styles.headerRightActions}>
+                <SpringPressButton
+                  onPress={() => void openTrackDetails(activeTrack)}
+                  accessibilityLabel="Song details"
+                  style={styles.headerIconBtn}
+                >
+                  <Ionicons
+                    name="information-circle-outline"
+                    size={21}
+                    color={THEME.text}
+                  />
+                </SpringPressButton>
+                <SpringPressButton
+                  onPress={() => setActionTrack(activeTrack)}
+                  accessibilityLabel="More track actions"
+                  style={styles.headerIconBtn}
+                >
+                  <Ionicons name="ellipsis-horizontal" size={20} color={THEME.text} />
+                </SpringPressButton>
               </View>
             </View>
 
@@ -855,8 +819,6 @@ export function NowPlayingModal() {
                             y: Math.max(0, upNextY - 12),
                             animated: true
                           })
-                        } else {
-                          setNowPlayingOpen(true, 'queue')
                         }
                       }}
                       style={({ pressed }) => [
@@ -877,11 +839,11 @@ export function NowPlayingModal() {
                       <Text numberOfLines={1} style={styles.upNextTeaserText}>
                         {nextUpcomingTrack
                           ? `Up Next: ${nextUpcomingTrack.title} · ${nextUpcomingTrack.artist}`
-                          : 'Up Next · Scroll or tap for queue'}
+                          : 'Up Next · Scroll down for queue'}
                       </Text>
                       <View style={styles.upNextTeaserRight}>
                         <Text style={[styles.upNextTeaserBadge, { color: resolvedPalette.glow }]}>
-                          Queue ({upcomingEntries.length})
+                          Up Next ({visibleUpcoming.length})
                         </Text>
                         <Ionicons name="chevron-down" size={14} color={THEME.textMuted} />
                       </View>
@@ -897,19 +859,6 @@ export function NowPlayingModal() {
                   {renderQueueItems()}
                 </View>
               </ScrollView>
-            ) : viewMode === 'queue' ? (
-              <>
-                <View style={[styles.queueTabPanel, { borderColor: THEME.borderStrong }]}>
-                  <ScrollView
-                    style={styles.queueTabScroll}
-                    contentContainerStyle={styles.queueTabScrollContent}
-                    showsVerticalScrollIndicator={false}
-                  >
-                    {renderQueueItems()}
-                  </ScrollView>
-                </View>
-                {renderSeekAndTransport()}
-              </>
             ) : (
               <>
                 <View style={styles.lyricsBody}>
@@ -1020,7 +969,7 @@ export function NowPlayingModal() {
               </>
             )}
           </SafeAreaView>
-        </Animated.View>
+        </View>
       </View>
     </Modal>
   )
@@ -1049,17 +998,6 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.72
-  },
-  dragPillWrap: {
-    alignItems: 'center',
-    paddingTop: 6,
-    paddingBottom: 2
-  },
-  dragPill: {
-    width: 40,
-    height: 4.5,
-    borderRadius: 3,
-    backgroundColor: 'rgba(255, 255, 255, 0.28)'
   },
   header: {
     flexDirection: 'row',
@@ -1194,10 +1132,17 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontVariant: ['tabular-nums']
   },
+  seekBarFrame: {
+    width: '100%',
+    height: 22,
+    position: 'relative',
+    justifyContent: 'center'
+  },
   seekTrack: {
+    width: '100%',
     borderRadius: 5,
     backgroundColor: 'rgba(255, 255, 255, 0.16)',
-    position: 'relative',
+    overflow: 'hidden',
     justifyContent: 'center'
   },
   seekFill: {
@@ -1209,7 +1154,6 @@ const styles = StyleSheet.create({
     width: 14,
     height: 14,
     borderRadius: 7,
-    marginLeft: -7,
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.55,
     shadowRadius: 8,
@@ -1298,20 +1242,11 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(17, 19, 28, 0.72)',
     padding: 14
   },
-  queueTabPanel: {
-    flex: 1,
-    marginVertical: 8,
-    borderRadius: 20,
-    borderWidth: 1,
-    backgroundColor: 'rgba(17, 19, 28, 0.72)',
-    overflow: 'hidden'
-  },
-  queueTabScroll: {
-    flex: 1
-  },
-  queueTabScrollContent: {
-    padding: 14,
-    paddingBottom: 24
+  queueCapNote: {
+    color: THEME.textDim,
+    fontSize: 11.5,
+    textAlign: 'center',
+    paddingTop: 8
   },
   queueHeaderRow: {
     flexDirection: 'row',

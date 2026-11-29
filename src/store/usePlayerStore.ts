@@ -30,7 +30,7 @@ import {
   type UpdateCheckState
 } from '../shared/types'
 
-export type NowPlayingViewMode = 'artwork' | 'queue' | 'lyrics'
+export type NowPlayingViewMode = 'artwork' | 'lyrics'
 
 export interface LyricsViewState {
   loading: boolean

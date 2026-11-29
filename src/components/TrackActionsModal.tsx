@@ -31,7 +31,6 @@ export function TrackActionsModal() {
   const selectAlbum = useLibraryStore((s) => s.selectAlbum)
 
   const palette = usePlayerStore((s) => s.resolvedPalette)
-  const playNextInQueue = usePlayerStore((s) => s.playNextInQueue)
   const addToQueue = usePlayerStore((s) => s.addToQueue)
   const setNowPlayingOpen = usePlayerStore((s) => s.setNowPlayingOpen)
 
@@ -132,18 +131,6 @@ export function TrackActionsModal() {
               )}
 
               <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}>
-                {/* Play Next */}
-                <Pressable
-                  onPress={() => {
-                    playNextInQueue(track)
-                    setFeedback('Queued to play next')
-                  }}
-                  style={({ pressed }) => [styles.actionRow, pressed && styles.pressed]}
-                >
-                  <Ionicons name="play-forward-outline" size={20} color={palette.glow} />
-                  <Text style={styles.actionLabel}>Play Next</Text>
-                </Pressable>
-
                 {/* Add to Queue */}
                 <Pressable
                   onPress={() => {

@@ -11,7 +11,7 @@ Built for everyday offline listening on the go, with folder-based music importin
 Download the latest `.apk` from the [**Releases**](https://github.com/davide108/pulsedeck-mobile/releases/latest) page:
 
 ### Android
-- **`PulseDeck-Mobile-v0.1.2.apk`** — Direct Android installer
+- **`PulseDeck-Mobile-v0.1.3.apk`** — Direct Android installer
 
 > **Android Installation Note:** Open the downloaded `.apk` on your phone. If prompted on first install, allow **Install unknown apps** for your browser or file manager, then tap **Install**.
 
@@ -28,7 +28,7 @@ Download the latest `.apk` from the [**Releases**](https://github.com/davide108/
 - **Your Music Folders, Your Way:** Pick one or multiple specific folders on your device—no messy system-wide voice notes or ringtones mixed into your library—and rescan or remove folders anytime.
 - **Wide Format & Tag Support:** Plays `.mp3`, `.flac`, `.m4a`, `.aac`, `.mp4`, `.ogg`, `.opus`, and `.wav` files with embedded cover artwork, artist/album tags, folder cover images, accurate song durations, and clean `Artist - Title` filename fallback when tags are missing.
 - **Fast Search, Song Details & Title Sorting:** Defaults to **Title (A → Z)** sorting with instant search and quick sorting by Title, Artist, Recently Added, Play Count, or Duration, plus **Shuffle** and **Repeat** (*Off*, *Repeat All*, *Repeat One*). Open **Song Details** from any track menu or Now Playing to inspect tags, format/codec, bitrate, sample rate, channels, file size, play stats, and file path.
-- **Expressive Now Playing & Up Next Queue:** Swipe down on the Now Playing sheet to dismiss, enjoy responsive artwork/button animations and a smooth precision seekbar, and scroll down (or switch to **Queue**) to view and manage **Up Next**—plus **Play Next** and **Add to Queue** from any track menu.
+- **Expressive Now Playing & Up Next Queue:** Enjoy responsive artwork/button animations and a precision seekbar, and scroll down inside Now Playing to view the next 10 tracks in **Up Next**—plus **Add to Queue** from any track menu.
 - **Clean Background & Lock-Screen Playback:** Keep listening with the screen off using Android notification and lock-screen media controls, dismiss playback anytime with the Mini-Player **`✕`** button, and close the app without leaving stuck notifications behind.
 
 ### Liked Songs, Playlists & Multi-Artist Browse
