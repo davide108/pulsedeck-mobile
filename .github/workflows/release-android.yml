@@ -60,7 +60,7 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon -Xmx4g
+          ./gradlew assembleRelease --no-daemon
 
       - name: Prepare Release Assets
         env:
