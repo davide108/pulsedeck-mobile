@@ -12,11 +12,59 @@ export interface ParsedAudioMetadata {
   title: string | null
   artist: string | null
   album: string | null
+  albumArtist: string | null
+  genre: string | null
+  year: number | null
+  trackNumber: number | null
+  codec: string | null
+  bitrate: number | null
+  sampleRate: number | null
+  channels: number | null
   duration: number
   artwork: EmbeddedArtwork | null
 }
 
 const MAX_TAG_READ_BYTES = 16 * 1024 * 1024
+
+const ID3V1_GENRES = [
+  'Blues', 'Classic Rock', 'Country', 'Dance', 'Disco', 'Funk', 'Grunge', 'Hip-Hop',
+  'Jazz', 'Metal', 'New Age', 'Oldies', 'Other', 'Pop', 'R&B', 'Rap',
+  'Reggae', 'Rock', 'Techno', 'Industrial', 'Alternative', 'Ska', 'Death Metal', 'Pranks',
+  'Soundtrack', 'Euro-Techno', 'Ambient', 'Trip-Hop', 'Vocal', 'Jazz+Funk', 'Fusion', 'Trance',
+  'Classical', 'Instrumental', 'Acid', 'House', 'Game', 'Sound Clip', 'Gospel', 'Noise',
+  'AlternRock', 'Bass', 'Soul', 'Punk', 'Space', 'Meditative', 'Instrumental Pop', 'Instrumental Rock',
+  'Ethnic', 'Gothic', 'Darkwave', 'Techno-Industrial', 'Electronic', 'Pop-Folk', 'Eurodance', 'Dream',
+  'Southern Rock', 'Comedy', 'Cult', 'Gangsta', 'Top 40', 'Christian Rap', 'Pop/Funk', 'Jungle',
+  'Native American', 'Cabaret', 'New Wave', 'Psychadelic', 'Rave', 'Showtunes', 'Trailer', 'Lo-Fi',
+  'Tribal', 'Acid Punk', 'Acid Jazz', 'Polka', 'Retro', 'Musical', 'Rock & Roll', 'Hard Rock',
+  'Folk', 'Folk-Rock', 'National Folk', 'Swing', 'Fast Fusion', 'Bebop', 'Latin', 'Revival',
+  'Celtic', 'Bluegrass', 'Avantgarde', 'Gothic Rock', 'Progressive Rock', 'Psychedelic Rock', 'Symphonic Rock', 'Slow Rock',
+  'Big Band', 'Chorus', 'Easy Listening', 'Acoustic', 'Humour', 'Speech', 'Chanson', 'Opera',
+  'Chamber Music', 'Sonata', 'Symphony', 'Booty Bass', 'Primus', 'Porn Groove', 'Satire', 'Slow Jam',
+  'Club', 'Tango', 'Samba', 'Folklore', 'Ballad', 'Power Ballad', 'Rhythmic Soul', 'Freestyle',
+  'Duet', 'Punk Rock', 'Drum Solo', 'A capella', 'Euro-House', 'Dance Hall', 'Goa', 'Drum & Bass',
+  'Club-House', 'Hardcore', 'Terror', 'Indie', 'BritPop', 'Negerpunk', 'Polsk Punk', 'Beat',
+  'Christian Gangsta Rap', 'Heavy Metal', 'Black Metal', 'Crossover', 'Contemporary Christian', 'Christian Rock', 'Merengue', 'Salsa',
+  'Thrash Metal', 'Anime', 'JPop', 'Synthpop'
+]
+
+function emptyMetadata(): ParsedAudioMetadata {
+  return {
+    title: null,
+    artist: null,
+    album: null,
+    albumArtist: null,
+    genre: null,
+    year: null,
+    trackNumber: null,
+    codec: null,
+    bitrate: null,
+    sampleRate: null,
+    channels: null,
+    duration: 0,
+    artwork: null
+  }
+}
 
 export function createMemoryReader(bytes: Uint8Array): RandomAccessReader {
   return {
@@ -31,6 +79,10 @@ export function createMemoryReader(bytes: Uint8Array): RandomAccessReader {
 
 function u16BE(buf: Uint8Array, off: number): number {
   return ((buf[off] << 8) | buf[off + 1]) >>> 0
+}
+
+function u16LE(buf: Uint8Array, off: number): number {
+  return (buf[off] | (buf[off + 1] << 8)) >>> 0
 }
 
 function u24BE(buf: Uint8Array, off: number): number {
@@ -157,6 +209,52 @@ function decodeId3Text(encoding: number, bytes: Uint8Array, joinNulls = false): 
   return joinNulls ? parts.join(', ') : parts[0]
 }
 
+function parseYearValue(raw: string | null | undefined): number | null {
+  if (!raw) return null
+  const match = /\b((?:19|20)\d{2})\b/.exec(raw.trim()) ?? /^(\d{4})/.exec(raw.trim())
+  if (!match) return null
+  const parsed = Number.parseInt(match[1], 10)
+  return parsed >= 1000 && parsed <= 2999 ? parsed : null
+}
+
+function parseTrackNumberValue(raw: string | null | undefined): number | null {
+  if (!raw) return null
+  const match = /^\s*0*(\d+)(?:\s*\/\s*\d+)?/.exec(raw)
+  if (!match) return null
+  const parsed = Number.parseInt(match[1], 10)
+  return parsed > 0 && parsed <= 9999 ? parsed : null
+}
+
+function cleanId3Genre(raw: string | null | undefined): string | null {
+  if (!raw) return null
+  let text = raw.trim()
+  if (!text) return null
+  const parenMatch = /^\((\d+)\)\s*(.*)$/.exec(text)
+  if (parenMatch) {
+    const trailing = parenMatch[2].trim()
+    if (trailing) {
+      text = trailing
+    } else {
+      const idx = Number.parseInt(parenMatch[1], 10)
+      text = ID3V1_GENRES[idx] ?? ''
+    }
+  } else if (/^\d+$/.test(text)) {
+    const idx = Number.parseInt(text, 10)
+    if (idx >= 0 && idx < ID3V1_GENRES.length) {
+      text = ID3V1_GENRES[idx]
+    }
+  }
+  return text.trim() || null
+}
+
+function estimateBitrateKbps(byteCount: number, durationSec: number): number | null {
+  if (!Number.isFinite(byteCount) || !Number.isFinite(durationSec) || byteCount <= 0 || durationSec <= 0) {
+    return null
+  }
+  const kbps = Math.round((byteCount * 8) / (durationSec * 1000))
+  return Number.isFinite(kbps) && kbps > 0 ? kbps : null
+}
+
 function removeUnsync(bytes: Uint8Array): Uint8Array {
   let hasUnsync = false
   for (let i = 0; i + 1 < bytes.length; i++) {
@@ -263,6 +361,9 @@ interface Id3ParseResult {
   artist: string | null
   albumArtist: string | null
   album: string | null
+  genre: string | null
+  year: number | null
+  trackNumber: number | null
   artwork: EmbeddedArtwork | null
   tagTotalSize: number
 }
@@ -273,6 +374,9 @@ function parseId3v2Buffer(buf: Uint8Array, maxTagSize: number): Id3ParseResult {
     artist: null,
     albumArtist: null,
     album: null,
+    genre: null,
+    year: null,
+    trackNumber: null,
     artwork: null,
     tagTotalSize: 0
   }
@@ -307,6 +411,9 @@ function parseId3v2Buffer(buf: Uint8Array, maxTagSize: number): Id3ParseResult {
   let artist: string | null = null
   let albumArtist: string | null = null
   let album: string | null = null
+  let genre: string | null = null
+  let year: number | null = null
+  let trackNumber: number | null = null
   let artwork: EmbeddedArtwork | null = null
   let artworkPriority = -1
 
@@ -386,6 +493,15 @@ function parseId3v2Buffer(buf: Uint8Array, maxTagSize: number): Id3ParseResult {
     } else if (frameId === 'TALB' || frameId === 'TAL') {
       const val = decodeId3Text(payload[0], payload.subarray(1))
       if (val) album = val
+    } else if (frameId === 'TCON' || frameId === 'TCO') {
+      const val = cleanId3Genre(decodeId3Text(payload[0], payload.subarray(1), true))
+      if (val) genre = val
+    } else if (frameId === 'TDRC' || frameId === 'TYER' || frameId === 'TYE') {
+      const parsedYear = parseYearValue(decodeId3Text(payload[0], payload.subarray(1)))
+      if (parsedYear && (!year || frameId === 'TDRC')) year = parsedYear
+    } else if (frameId === 'TRCK' || frameId === 'TRK') {
+      const parsedTrack = parseTrackNumberValue(decodeId3Text(payload[0], payload.subarray(1)))
+      if (parsedTrack) trackNumber = parsedTrack
     } else if (frameId === 'APIC' && payload.length > 4) {
       const enc = payload[0]
       const mimeEnd = findNullTerminator(payload, 1, 0)
@@ -421,6 +537,9 @@ function parseId3v2Buffer(buf: Uint8Array, maxTagSize: number): Id3ParseResult {
     artist,
     albumArtist,
     album,
+    genre,
+    year,
+    trackNumber,
     artwork,
     tagTotalSize
   }
@@ -505,7 +624,15 @@ function decodeMpegHeader(hdr: number): MpegHeaderInfo | null {
   }
 }
 
-function estimateMp3Duration(slice: Uint8Array, totalAudioBytes: number): number {
+interface Mp3AudioProperties {
+  duration: number
+  codec: string
+  bitrate: number | null
+  sampleRate: number | null
+  channels: number | null
+}
+
+function inspectMp3Audio(slice: Uint8Array, totalAudioBytes: number): Mp3AudioProperties {
   for (let i = 0; i + 40 < slice.length; i++) {
     if (slice[i] !== 0xff || (slice[i + 1] & 0xe0) !== 0xe0) continue
     const hdr = u32BE(slice, i)
@@ -518,6 +645,10 @@ function estimateMp3Duration(slice: Uint8Array, totalAudioBytes: number): number
       const nextInfo = decodeMpegHeader(u32BE(slice, nextOff))
       if (!nextInfo) continue
     }
+
+    const codec = info.layerBits === 3 ? 'MP1' : info.layerBits === 2 ? 'MP2' : 'MP3'
+    const channels = info.channelMode === 3 ? 1 : 2
+    const sampleRate = info.sampleRate
 
     const sideInfo =
       info.versionBits === 3
@@ -536,7 +667,15 @@ function estimateMp3Duration(slice: Uint8Array, totalAudioBytes: number): number
         if ((flags & 0x01) !== 0) {
           const frameCount = u32BE(slice, xingOff + 8)
           if (frameCount > 0) {
-            return (frameCount * info.samplesPerFrame) / info.sampleRate
+            const duration = (frameCount * info.samplesPerFrame) / info.sampleRate
+            const estimated = estimateBitrateKbps(totalAudioBytes, duration)
+            return {
+              duration,
+              codec,
+              bitrate: estimated && estimated >= 8 ? estimated : info.bitrateKbps,
+              sampleRate,
+              channels
+            }
           }
         }
       }
@@ -546,33 +685,79 @@ function estimateMp3Duration(slice: Uint8Array, totalAudioBytes: number): number
     if (vbriOff + 18 <= slice.length && readAscii(slice, vbriOff, vbriOff + 4) === 'VBRI') {
       const frameCount = u32BE(slice, vbriOff + 14)
       if (frameCount > 0) {
-        return (frameCount * info.samplesPerFrame) / info.sampleRate
+        const duration = (frameCount * info.samplesPerFrame) / info.sampleRate
+        const estimated = estimateBitrateKbps(totalAudioBytes, duration)
+        return {
+          duration,
+          codec,
+          bitrate: estimated && estimated >= 8 ? estimated : info.bitrateKbps,
+          sampleRate,
+          channels
+        }
       }
     }
 
-    if (totalAudioBytes > 0) {
-      return (totalAudioBytes * 8) / (info.bitrateKbps * 1000)
+    const duration = totalAudioBytes > 0 ? (totalAudioBytes * 8) / (info.bitrateKbps * 1000) : 0
+    return {
+      duration,
+      codec,
+      bitrate: info.bitrateKbps,
+      sampleRate,
+      channels
     }
   }
-  return 0
+  return {
+    duration: 0,
+    codec: 'MP3',
+    bitrate: null,
+    sampleRate: null,
+    channels: null
+  }
 }
 
 function parseId3v1Tail(tail: Uint8Array): {
   title: string | null
   artist: string | null
   album: string | null
+  year: number | null
+  trackNumber: number | null
+  genre: string | null
   hasId3v1: boolean
 } {
-  if (tail.length < 128) return { title: null, artist: null, album: null, hasId3v1: false }
+  if (tail.length < 128) {
+    return {
+      title: null,
+      artist: null,
+      album: null,
+      year: null,
+      trackNumber: null,
+      genre: null,
+      hasId3v1: false
+    }
+  }
   const block = tail.subarray(tail.length - 128)
   if (readAscii(block, 0, 3) !== 'TAG') {
-    return { title: null, artist: null, album: null, hasId3v1: false }
+    return {
+      title: null,
+      artist: null,
+      album: null,
+      year: null,
+      trackNumber: null,
+      genre: null,
+      hasId3v1: false
+    }
   }
   const clean = (s: Uint8Array) => decodeLatin1(s).replace(/\u0000.*$/, '').trim() || null
+  const trackNumber = block[125] === 0 && block[126] > 0 ? block[126] : null
+  const genreIdx = block[127]
+  const genre = genreIdx < ID3V1_GENRES.length ? ID3V1_GENRES[genreIdx] : null
   return {
     title: clean(block.subarray(3, 33)),
     artist: clean(block.subarray(33, 63)),
     album: clean(block.subarray(63, 93)),
+    year: parseYearValue(clean(block.subarray(93, 97))),
+    trackNumber,
+    genre,
     hasId3v1: true
   }
 }
@@ -584,6 +769,9 @@ async function parseMp3(reader: RandomAccessReader): Promise<ParsedAudioMetadata
     artist: null,
     albumArtist: null,
     album: null,
+    genre: null,
+    year: null,
+    trackNumber: null,
     artwork: null,
     tagTotalSize: 0
   }
@@ -603,29 +791,36 @@ async function parseMp3(reader: RandomAccessReader): Promise<ParsedAudioMetadata
   const audioOffset = id3Result.tagTotalSize
   const audioChunk = await reader.read(audioOffset, Math.min(131072, Math.max(0, reader.size - audioOffset)))
   const totalAudioBytes = Math.max(0, reader.size - audioOffset - (id3v1.hasId3v1 ? 128 : 0))
-  const duration = estimateMp3Duration(audioChunk, totalAudioBytes)
+  const audioProps = inspectMp3Audio(audioChunk, totalAudioBytes)
+  const duration = Number.isFinite(audioProps.duration) && audioProps.duration > 0 ? audioProps.duration : 0
 
   return {
     title: id3Result.title ?? id3v1.title,
     artist: id3Result.artist ?? id3Result.albumArtist ?? id3v1.artist,
     album: id3Result.album ?? id3v1.album,
-    duration: Number.isFinite(duration) && duration > 0 ? duration : 0,
+    albumArtist: id3Result.albumArtist,
+    genre: id3Result.genre ?? id3v1.genre,
+    year: id3Result.year ?? id3v1.year,
+    trackNumber: id3Result.trackNumber ?? id3v1.trackNumber,
+    codec: audioProps.codec,
+    bitrate: audioProps.bitrate ?? estimateBitrateKbps(reader.size, duration),
+    sampleRate: audioProps.sampleRate,
+    channels: audioProps.channels,
+    duration,
     artwork: id3Result.artwork
   }
 }
 
 async function parseFlac(reader: RandomAccessReader): Promise<ParsedAudioMetadata> {
   const result: ParsedAudioMetadata = {
-    title: null,
-    artist: null,
-    album: null,
-    duration: 0,
-    artwork: null
+    ...emptyMetadata(),
+    codec: 'FLAC'
   }
 
   let offset = 4
   let artworkPriority = -1
   const artists: string[] = []
+  const genres: string[] = []
   let albumArtist: string | null = null
 
   while (offset + 4 <= reader.size) {
@@ -640,7 +835,10 @@ async function parseFlac(reader: RandomAccessReader): Promise<ParsedAudioMetadat
       const block = await reader.read(offset, blockLen)
       if (blockType === 0 && block.length >= 18) {
         const sampleRate = ((block[10] << 12) | (block[11] << 4) | (block[12] >>> 4)) >>> 0
+        const channels = ((block[12] >>> 1) & 0x07) + 1
         const totalSamples = (block[13] & 0x0f) * 4294967296 + u32BE(block, 14)
+        if (sampleRate > 0) result.sampleRate = sampleRate
+        if (channels > 0) result.channels = channels
         if (sampleRate > 0 && totalSamples > 0) {
           result.duration = totalSamples / sampleRate
         }
@@ -663,9 +861,13 @@ async function parseFlac(reader: RandomAccessReader): Promise<ParsedAudioMetadat
             if (!val) continue
             if (key === 'TITLE' && !result.title) result.title = val
             else if (key === 'ARTIST') artists.push(val)
-            else if (key === 'ALBUMARTIST' && !albumArtist) albumArtist = val
+            else if ((key === 'ALBUMARTIST' || key === 'ALBUM ARTIST') && !albumArtist) albumArtist = val
             else if (key === 'ALBUM' && !result.album) result.album = val
-            else if (key === 'METADATA_BLOCK_PICTURE') {
+            else if (key === 'GENRE') genres.push(val)
+            else if ((key === 'DATE' || key === 'YEAR') && !result.year) result.year = parseYearValue(val)
+            else if ((key === 'TRACKNUMBER' || key === 'TRACK') && !result.trackNumber) {
+              result.trackNumber = parseTrackNumberValue(val)
+            } else if (key === 'METADATA_BLOCK_PICTURE') {
               const pic = parseFlacPictureBlock(decodeBase64(val))
               if (pic.artwork) {
                 const prio = pic.pictureType === 3 ? 2 : 1
@@ -693,20 +895,30 @@ async function parseFlac(reader: RandomAccessReader): Promise<ParsedAudioMetadat
     if (isLast) break
   }
 
+  result.albumArtist = albumArtist
   if (artists.length > 0) result.artist = artists.join(', ')
   else if (albumArtist) result.artist = albumArtist
+  if (genres.length > 0) result.genre = genres.join(', ')
+  if (result.duration > 0) {
+    result.bitrate = estimateBitrateKbps(reader.size, result.duration)
+  }
 
   return result
 }
 
-async function parseMp4(reader: RandomAccessReader): Promise<ParsedAudioMetadata> {
-  const result: ParsedAudioMetadata = {
-    title: null,
-    artist: null,
-    album: null,
-    duration: 0,
-    artwork: null
-  }
+const MP4_AUDIO_CODECS: Record<string, string> = {
+  mp4a: 'AAC',
+  alac: 'ALAC',
+  fLaC: 'FLAC',
+  Opus: 'Opus',
+  'ac-3': 'AC-3',
+  'ec-3': 'E-AC-3',
+  samr: 'AMR',
+  sawb: 'AMR-WB'
+}
+
+async function parseMp4(reader: RandomAccessReader, filenameHint = ''): Promise<ParsedAudioMetadata> {
+  const result = emptyMetadata()
   let albumArtist: string | null = null
 
   const readBoxes = async (
@@ -753,6 +965,20 @@ async function parseMp4(reader: RandomAccessReader): Promise<ParsedAudioMetadata
       } else if (atomType === '\u00a9alb') {
         const val = decodeUtf8(valueBytes).trim()
         if (val) result.album = val
+      } else if (atomType === '\u00a9gen') {
+        const val = decodeUtf8(valueBytes).trim()
+        if (val) result.genre = val
+      } else if (atomType === 'gnre' && valueBytes.length >= 2 && !result.genre) {
+        const idx = u16BE(valueBytes, 0) - 1
+        if (idx >= 0 && idx < ID3V1_GENRES.length) {
+          result.genre = ID3V1_GENRES[idx]
+        }
+      } else if (atomType === '\u00a9day') {
+        const parsedYear = parseYearValue(decodeUtf8(valueBytes))
+        if (parsedYear) result.year = parsedYear
+      } else if (atomType === 'trkn' && valueBytes.length >= 4) {
+        const trackNum = u16BE(valueBytes, 2)
+        if (trackNum > 0) result.trackNumber = trackNum
       } else if (atomType === 'covr' && !result.artwork) {
         result.artwork = detectImageFromBytes(valueBytes)
       }
@@ -776,6 +1002,29 @@ async function parseMp4(reader: RandomAccessReader): Promise<ParsedAudioMetadata
             if (timescale > 0 && dur > 0) result.duration = dur / timescale
           }
         }
+      } else if (moovChild === 'trak' && !result.codec) {
+        await readBoxes(childPayloadStart, childEnd, async (trakChild, tStart, tEnd) => {
+          if (trakChild !== 'mdia') return
+          await readBoxes(tStart, tEnd, async (mdiaChild, mStart, mEnd) => {
+            if (mdiaChild !== 'minf') return
+            await readBoxes(mStart, mEnd, async (minfChild, minfStart, minfEnd) => {
+              if (minfChild !== 'stbl') return
+              await readBoxes(minfStart, minfEnd, async (stblChild, stsdStart, stsdEnd) => {
+                if (stblChild !== 'stsd' || stsdStart + 8 > stsdEnd) return
+                const stsd = await reader.read(stsdStart, Math.min(96, stsdEnd - stsdStart))
+                if (stsd.length < 44) return
+                const entryType = readAscii(stsd, 12, 16)
+                const mappedCodec = MP4_AUDIO_CODECS[entryType]
+                if (!mappedCodec) return
+                result.codec = mappedCodec
+                const channels = u16BE(stsd, 32)
+                const sampleRate = u32BE(stsd, 40) >>> 16
+                if (channels > 0) result.channels = channels
+                if (sampleRate > 0) result.sampleRate = sampleRate
+              })
+            })
+          })
+        })
       } else if (moovChild === 'udta') {
         await readBoxes(childPayloadStart, childEnd, async (udtaChild, uPayloadStart, uEnd) => {
           if (udtaChild === 'meta' && uPayloadStart + 4 <= uEnd) {
@@ -792,18 +1041,20 @@ async function parseMp4(reader: RandomAccessReader): Promise<ParsedAudioMetadata
     })
   })
 
+  if (!result.codec) {
+    const lower = filenameHint.toLowerCase()
+    result.codec = lower.endsWith('.mp4') ? 'MP4' : 'AAC'
+  }
+  result.albumArtist = albumArtist
   if (!result.artist && albumArtist) result.artist = albumArtist
+  if (result.duration > 0) {
+    result.bitrate = estimateBitrateKbps(reader.size, result.duration)
+  }
   return result
 }
 
 async function parseOgg(reader: RandomAccessReader): Promise<ParsedAudioMetadata> {
-  const result: ParsedAudioMetadata = {
-    title: null,
-    artist: null,
-    album: null,
-    duration: 0,
-    artwork: null
-  }
+  const result = emptyMetadata()
 
   const head = await reader.read(0, Math.min(reader.size, 524288))
   const packets: Uint8Array[] = []
@@ -841,12 +1092,25 @@ async function parseOgg(reader: RandomAccessReader): Promise<ParsedAudioMetadata
 
   let sampleRate = 0
   let preSkip = 0
+  let nominalBitrateKbps: number | null = null
   if (packets.length >= 1) {
     const p0 = packets[0]
     if (p0.length >= 16 && p0[0] === 1 && readAscii(p0, 1, 7) === 'vorbis') {
+      result.codec = 'Vorbis'
+      if (p0[11] > 0) result.channels = p0[11]
       sampleRate = u32LE(p0, 12)
+      if (sampleRate > 0) result.sampleRate = sampleRate
+      if (p0.length >= 24) {
+        const nom = u32LE(p0, 20)
+        if (nom > 0 && nom < 10_000_000) {
+          nominalBitrateKbps = Math.round(nom / 1000)
+        }
+      }
     } else if (p0.length >= 16 && readAscii(p0, 0, 8) === 'OpusHead') {
+      result.codec = 'Opus'
+      if (p0[9] > 0) result.channels = p0[9]
       sampleRate = 48000
+      result.sampleRate = sampleRate
       preSkip = p0[10] | (p0[11] << 8)
     }
   }
@@ -864,6 +1128,7 @@ async function parseOgg(reader: RandomAccessReader): Promise<ParsedAudioMetadata
         const count = u32LE(p1, cPos)
         cPos += 4
         const artists: string[] = []
+        const genres: string[] = []
         let albumArtist: string | null = null
         for (let i = 0; i < count && cPos + 4 <= p1.length; i++) {
           const len = u32LE(p1, cPos)
@@ -878,14 +1143,20 @@ async function parseOgg(reader: RandomAccessReader): Promise<ParsedAudioMetadata
           if (!val) continue
           if (key === 'TITLE' && !result.title) result.title = val
           else if (key === 'ARTIST') artists.push(val)
-          else if (key === 'ALBUMARTIST' && !albumArtist) albumArtist = val
+          else if ((key === 'ALBUMARTIST' || key === 'ALBUM ARTIST') && !albumArtist) albumArtist = val
           else if (key === 'ALBUM' && !result.album) result.album = val
-          else if (key === 'METADATA_BLOCK_PICTURE' && !result.artwork) {
+          else if (key === 'GENRE') genres.push(val)
+          else if ((key === 'DATE' || key === 'YEAR') && !result.year) result.year = parseYearValue(val)
+          else if ((key === 'TRACKNUMBER' || key === 'TRACK') && !result.trackNumber) {
+            result.trackNumber = parseTrackNumberValue(val)
+          } else if (key === 'METADATA_BLOCK_PICTURE' && !result.artwork) {
             result.artwork = parseFlacPictureBlock(decodeBase64(val)).artwork
           }
         }
+        result.albumArtist = albumArtist
         if (artists.length > 0) result.artist = artists.join(', ')
         else if (albumArtist) result.artist = albumArtist
+        if (genres.length > 0) result.genre = genres.join(', ')
       }
     }
   }
@@ -909,16 +1180,17 @@ async function parseOgg(reader: RandomAccessReader): Promise<ParsedAudioMetadata
     }
   }
 
+  result.bitrate =
+    (result.duration > 0 ? estimateBitrateKbps(reader.size, result.duration) : null) ??
+    nominalBitrateKbps
+
   return result
 }
 
 async function parseWav(reader: RandomAccessReader): Promise<ParsedAudioMetadata> {
   const result: ParsedAudioMetadata = {
-    title: null,
-    artist: null,
-    album: null,
-    duration: 0,
-    artwork: null
+    ...emptyMetadata(),
+    codec: 'WAV'
   }
   let byteRate = 0
   let dataBytes = 0
@@ -934,7 +1206,13 @@ async function parseWav(reader: RandomAccessReader): Promise<ParsedAudioMetadata
 
     if (chunkId === 'fmt ' && chunkSize >= 16) {
       const fmt = await reader.read(payloadStart, 16)
-      if (fmt.length >= 12) byteRate = u32LE(fmt, 8)
+      if (fmt.length >= 12) {
+        const channels = u16LE(fmt, 2)
+        const sampleRate = u32LE(fmt, 4)
+        byteRate = u32LE(fmt, 8)
+        if (channels > 0) result.channels = channels
+        if (sampleRate > 0) result.sampleRate = sampleRate
+      }
     } else if (chunkId === 'data') {
       dataBytes = chunkSize
     } else if ((chunkId === 'ID3 ' || chunkId === 'id3 ') && chunkSize >= 10 && chunkSize <= MAX_TAG_READ_BYTES) {
@@ -943,6 +1221,10 @@ async function parseWav(reader: RandomAccessReader): Promise<ParsedAudioMetadata
       result.title = result.title ?? id3.title
       result.artist = result.artist ?? id3.artist ?? id3.albumArtist
       result.album = result.album ?? id3.album
+      result.albumArtist = result.albumArtist ?? id3.albumArtist
+      result.genre = result.genre ?? id3.genre
+      result.year = result.year ?? id3.year
+      result.trackNumber = result.trackNumber ?? id3.trackNumber
       result.artwork = result.artwork ?? id3.artwork
     } else if (chunkId === 'LIST' && chunkSize >= 12 && chunkSize <= 1024 * 1024) {
       const list = await reader.read(payloadStart, chunkSize)
@@ -957,7 +1239,13 @@ async function parseWav(reader: RandomAccessReader): Promise<ParsedAudioMetadata
           if (val) {
             if (subId === 'INAM' && !result.title) result.title = val
             else if (subId === 'IART' && !result.artist) result.artist = val
+            else if (subId === 'IAAR' && !result.albumArtist) result.albumArtist = val
             else if (subId === 'IPRD' && !result.album) result.album = val
+            else if (subId === 'IGNR' && !result.genre) result.genre = val
+            else if (subId === 'ICRD' && !result.year) result.year = parseYearValue(val)
+            else if ((subId === 'ITRK' || subId === 'IPRT') && !result.trackNumber) {
+              result.trackNumber = parseTrackNumberValue(val)
+            }
           }
           lp += subLen + (subLen & 1)
         }
@@ -971,6 +1259,12 @@ async function parseWav(reader: RandomAccessReader): Promise<ParsedAudioMetadata
   if (byteRate > 0 && dataBytes > 0) {
     result.duration = dataBytes / byteRate
   }
+  result.bitrate =
+    byteRate > 0
+      ? Math.round((byteRate * 8) / 1000)
+      : result.duration > 0
+        ? estimateBitrateKbps(reader.size, result.duration)
+        : null
 
   return result
 }
@@ -979,46 +1273,37 @@ export async function parseAudioMetadata(
   reader: RandomAccessReader,
   filenameHint = ''
 ): Promise<ParsedAudioMetadata> {
-  const empty: ParsedAudioMetadata = {
-    title: null,
-    artist: null,
-    album: null,
-    duration: 0,
-    artwork: null
-  }
-  if (reader.size < 16) return empty
+  if (reader.size < 16) return emptyMetadata()
 
   const probe = await reader.read(0, 16)
   const magic4 = readAscii(probe, 0, 4)
   const lower = filenameHint.toLowerCase()
 
+  let parsed: ParsedAudioMetadata
   if (magic4 === 'fLaC') {
-    return parseFlac(reader)
-  }
-  if (magic4 === 'OggS') {
-    return parseOgg(reader)
-  }
-  if (magic4 === 'RIFF' && probe.length >= 12 && readAscii(probe, 8, 12) === 'WAVE') {
-    return parseWav(reader)
-  }
-  if (probe.length >= 8 && readAscii(probe, 4, 8) === 'ftyp') {
-    return parseMp4(reader)
-  }
-  if (magic4.startsWith('ID3') || lower.endsWith('.mp3')) {
-    return parseMp3(reader)
-  }
-  if (lower.endsWith('.m4a') || lower.endsWith('.mp4') || lower.endsWith('.aac')) {
-    return parseMp4(reader)
-  }
-  if (lower.endsWith('.flac')) {
-    return parseFlac(reader)
-  }
-  if (lower.endsWith('.ogg') || lower.endsWith('.opus')) {
-    return parseOgg(reader)
-  }
-  if (lower.endsWith('.wav')) {
-    return parseWav(reader)
+    parsed = await parseFlac(reader)
+  } else if (magic4 === 'OggS') {
+    parsed = await parseOgg(reader)
+  } else if (magic4 === 'RIFF' && probe.length >= 12 && readAscii(probe, 8, 12) === 'WAVE') {
+    parsed = await parseWav(reader)
+  } else if (probe.length >= 8 && readAscii(probe, 4, 8) === 'ftyp') {
+    parsed = await parseMp4(reader, filenameHint)
+  } else if (magic4.startsWith('ID3') || lower.endsWith('.mp3')) {
+    parsed = await parseMp3(reader)
+  } else if (lower.endsWith('.m4a') || lower.endsWith('.mp4') || lower.endsWith('.aac')) {
+    parsed = await parseMp4(reader, filenameHint)
+  } else if (lower.endsWith('.flac')) {
+    parsed = await parseFlac(reader)
+  } else if (lower.endsWith('.ogg') || lower.endsWith('.opus')) {
+    parsed = await parseOgg(reader)
+  } else if (lower.endsWith('.wav')) {
+    parsed = await parseWav(reader)
+  } else {
+    parsed = await parseMp3(reader)
   }
 
-  return parseMp3(reader)
+  if (parsed.bitrate === null && parsed.duration > 0 && reader.size > 0) {
+    parsed.bitrate = estimateBitrateKbps(reader.size, parsed.duration)
+  }
+  return parsed
 }

@@ -1,9 +1,9 @@
 import { Ionicons } from '@expo/vector-icons'
+import { LinearGradient } from 'expo-linear-gradient'
 import { useMemo } from 'react'
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
 import { TrackRow } from '../components/TrackRow'
 import { buildShuffleOrder } from '../shared/playbackOrder'
-import { ACCENT_PRESETS } from '../shared/types'
 import { useLibraryStore } from '../store/useLibraryStore'
 import { usePlayerStore } from '../store/usePlayerStore'
 import { THEME } from '../theme/colors'
@@ -16,8 +16,8 @@ export function LikedScreen() {
   const activeTrackId = usePlayerStore((s) => s.activeTrack?.id ?? null)
   const isPlaying = usePlayerStore((s) => s.isPlaying)
   const accentPreset = usePlayerStore((s) => s.accentPreset)
+  const palette = usePlayerStore((s) => s.resolvedPalette)
   const playTrack = usePlayerStore((s) => s.playTrack)
-  const accent = ACCENT_PRESETS[accentPreset]
 
   const likedTracks = useMemo(() => {
     return tracks
@@ -46,6 +46,13 @@ export function LikedScreen() {
   return (
     <View style={styles.root}>
       <View style={styles.banner}>
+        <LinearGradient
+          colors={['rgba(244, 63, 94, 0.2)', 'rgba(17, 19, 28, 0.35)']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          pointerEvents="none"
+          style={StyleSheet.absoluteFill}
+        />
         <View style={styles.bannerLeft}>
           <View style={styles.heartBadge}>
             <Ionicons name="heart" size={24} color={THEME.rose} />
@@ -62,13 +69,20 @@ export function LikedScreen() {
           <View style={styles.actions}>
             <Pressable
               onPress={handlePlayAll}
-              style={[styles.pillBtn, { backgroundColor: accent.primary }]}
+              style={({ pressed }) => [
+                styles.pillBtn,
+                { backgroundColor: palette.primary },
+                pressed && styles.pressed
+              ]}
             >
               <Ionicons name="play" size={14} color="#FFFFFF" />
               <Text style={styles.pillBtnText}>Play</Text>
             </Pressable>
-            <Pressable onPress={handleShuffle} style={styles.pillBtnSecondary}>
-              <Ionicons name="shuffle" size={14} color={accent.glow} />
+            <Pressable
+              onPress={handleShuffle}
+              style={({ pressed }) => [styles.pillBtnSecondary, pressed && styles.pressed]}
+            >
+              <Ionicons name="shuffle" size={14} color={palette.glow} />
             </Pressable>
           </View>
         )}
@@ -76,7 +90,9 @@ export function LikedScreen() {
 
       {likedTracks.length === 0 ? (
         <View style={styles.empty}>
-          <Ionicons name="heart-outline" size={44} color={THEME.rose} />
+          <View style={styles.emptyBadge}>
+            <Ionicons name="heart-outline" size={38} color={THEME.rose} />
+          </View>
           <Text style={styles.emptyTitle}>No Liked Songs yet</Text>
           <Text style={styles.emptyBody}>
             Tap the heart icon on any song row, Mini Player, or Now Playing screen to save favorites here.
@@ -92,6 +108,7 @@ export function LikedScreen() {
               isActive={item.id === activeTrackId}
               isPlaying={item.id === activeTrackId && isPlaying}
               accentPreset={accentPreset}
+              palette={palette}
               onPress={() => void playTrack(item, likedTracks)}
               onToggleLike={() => void toggleTrackLike(item.id)}
               onMorePress={() => setActionTrack(item)}
@@ -110,17 +127,22 @@ const styles = StyleSheet.create({
   root: {
     flex: 1
   },
+  pressed: {
+    opacity: 0.76
+  },
   banner: {
     margin: 14,
     padding: 14,
-    borderRadius: 18,
+    borderRadius: 19,
     borderWidth: 1,
-    borderColor: 'rgba(244, 63, 94, 0.28)',
-    backgroundColor: 'rgba(244, 63, 94, 0.08)',
+    borderColor: 'rgba(244, 63, 94, 0.34)',
+    borderTopColor: THEME.glassHighlight,
+    backgroundColor: THEME.glass,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 10
+    gap: 10,
+    overflow: 'hidden'
   },
   bannerLeft: {
     flexDirection: 'row',
@@ -131,6 +153,8 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(244, 63, 94, 0.36)',
     backgroundColor: THEME.roseSoft,
     alignItems: 'center',
     justifyContent: 'center'
@@ -168,7 +192,8 @@ const styles = StyleSheet.create({
     borderRadius: 17,
     borderWidth: 1,
     borderColor: THEME.border,
-    backgroundColor: THEME.card,
+    borderTopColor: THEME.glassHighlight,
+    backgroundColor: THEME.glassPanel,
     alignItems: 'center',
     justifyContent: 'center'
   },
@@ -178,6 +203,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 32,
     gap: 10
+  },
+  emptyBadge: {
+    width: 72,
+    height: 72,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: 'rgba(244, 63, 94, 0.35)',
+    backgroundColor: THEME.roseSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4
   },
   emptyTitle: {
     color: THEME.text,

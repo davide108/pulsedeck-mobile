@@ -16,6 +16,15 @@ interface TrackRow {
   title: string
   artist: string
   album: string
+  album_artist: string | null
+  genre: string | null
+  year: number | null
+  track_number: number | null
+  codec: string | null
+  bitrate: number | null
+  sample_rate: number | null
+  channels: number | null
+  file_size: number | null
   duration: number
   artwork_uri: string | null
   added_at: number
@@ -51,6 +60,12 @@ interface LyricsRow {
   updated_at: number
 }
 
+function toNullableNumber(value: number | null | undefined): number | null {
+  if (value === null || value === undefined) return null
+  const num = Number(value)
+  return Number.isFinite(num) ? num : null
+}
+
 function mapTrackRow(row: TrackRow): MobileTrack {
   return {
     id: row.id,
@@ -61,6 +76,15 @@ function mapTrackRow(row: TrackRow): MobileTrack {
     title: row.title,
     artist: row.artist,
     album: row.album,
+    albumArtist: row.album_artist ?? null,
+    genre: row.genre ?? null,
+    year: toNullableNumber(row.year),
+    trackNumber: toNullableNumber(row.track_number),
+    codec: row.codec ?? null,
+    bitrate: toNullableNumber(row.bitrate),
+    sampleRate: toNullableNumber(row.sample_rate),
+    channels: toNullableNumber(row.channels),
+    fileSize: toNullableNumber(row.file_size),
     duration: Number(row.duration ?? 0),
     artworkUri: row.artwork_uri,
     addedAt: Number(row.added_at),
@@ -70,6 +94,14 @@ function mapTrackRow(row: TrackRow): MobileTrack {
     lastPlayedAt: row.last_played_at
   }
 }
+
+const TRACK_SELECT_COLUMNS = `id, folder_id, uri, media_id, filename, title, artist, album,
+  album_artist, genre, year, track_number, codec, bitrate, sample_rate, channels, file_size,
+  duration, artwork_uri, added_at, liked_at, play_count, last_played_at`
+
+const TRACK_SELECT_COLUMNS_ALIASED = `t.id, t.folder_id, t.uri, t.media_id, t.filename, t.title, t.artist, t.album,
+  t.album_artist, t.genre, t.year, t.track_number, t.codec, t.bitrate, t.sample_rate, t.channels, t.file_size,
+  t.duration, t.artwork_uri, t.added_at, t.liked_at, t.play_count, t.last_played_at`
 
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null
 
@@ -96,6 +128,15 @@ async function initSchema(db: SQLite.SQLiteDatabase): Promise<void> {
       title TEXT NOT NULL,
       artist TEXT NOT NULL,
       album TEXT NOT NULL,
+      album_artist TEXT,
+      genre TEXT,
+      year INTEGER,
+      track_number INTEGER,
+      codec TEXT,
+      bitrate INTEGER,
+      sample_rate INTEGER,
+      channels INTEGER,
+      file_size INTEGER,
       duration REAL NOT NULL DEFAULT 0,
       artwork_uri TEXT,
       added_at INTEGER NOT NULL,
@@ -106,12 +147,25 @@ async function initSchema(db: SQLite.SQLiteDatabase): Promise<void> {
     );
   `)
 
-  // Safe migration for v0.1.0 installs lacking folder_id column
+  // Safe migrations for v0.1.0 / v0.1.1 installs
   const columns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(tracks)')
-  if (!columns.some((col) => col.name === 'folder_id')) {
-    await db.execAsync(
-      'ALTER TABLE tracks ADD COLUMN folder_id INTEGER REFERENCES folders(id) ON DELETE CASCADE;'
-    )
+  const existingCols = new Set(columns.map((col) => col.name))
+  const trackMigrations: Array<[string, string]> = [
+    ['folder_id', 'INTEGER REFERENCES folders(id) ON DELETE CASCADE'],
+    ['album_artist', 'TEXT'],
+    ['genre', 'TEXT'],
+    ['year', 'INTEGER'],
+    ['track_number', 'INTEGER'],
+    ['codec', 'TEXT'],
+    ['bitrate', 'INTEGER'],
+    ['sample_rate', 'INTEGER'],
+    ['channels', 'INTEGER'],
+    ['file_size', 'INTEGER']
+  ]
+  for (const [colName, colDef] of trackMigrations) {
+    if (!existingCols.has(colName)) {
+      await db.execAsync(`ALTER TABLE tracks ADD COLUMN ${colName} ${colDef};`)
+    }
   }
 
   await db.execAsync(`
@@ -243,8 +297,7 @@ export async function pruneMissingFolderTracks(
 export async function listTracks(): Promise<MobileTrack[]> {
   const db = await getDb()
   const rows = await db.getAllAsync<TrackRow>(
-    `SELECT id, folder_id, uri, media_id, filename, title, artist, album, duration,
-            artwork_uri, added_at, liked_at, play_count, last_played_at
+    `SELECT ${TRACK_SELECT_COLUMNS}
      FROM tracks
      WHERE is_missing = 0
      ORDER BY title COLLATE NOCASE ASC, artist COLLATE NOCASE ASC`
@@ -255,8 +308,7 @@ export async function listTracks(): Promise<MobileTrack[]> {
 export async function getTrackById(trackId: number): Promise<MobileTrack | null> {
   const db = await getDb()
   const row = await db.getFirstAsync<TrackRow>(
-    `SELECT id, folder_id, uri, media_id, filename, title, artist, album, duration,
-            artwork_uri, added_at, liked_at, play_count, last_played_at
+    `SELECT ${TRACK_SELECT_COLUMNS}
      FROM tracks
      WHERE id = ?`,
     trackId
@@ -272,9 +324,10 @@ export async function upsertScannedTracks(items: TrackSeedInput[]): Promise<numb
     for (const item of items) {
       await txn.runAsync(
         `INSERT INTO tracks (
-           folder_id, uri, media_id, filename, title, artist, album, duration,
-           artwork_uri, added_at, is_missing
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+           folder_id, uri, media_id, filename, title, artist, album,
+           album_artist, genre, year, track_number, codec, bitrate, sample_rate, channels, file_size,
+           duration, artwork_uri, added_at, is_missing
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
          ON CONFLICT(uri) DO UPDATE SET
            folder_id = COALESCE(excluded.folder_id, tracks.folder_id),
            media_id = COALESCE(excluded.media_id, tracks.media_id),
@@ -282,6 +335,15 @@ export async function upsertScannedTracks(items: TrackSeedInput[]): Promise<numb
            title = excluded.title,
            artist = excluded.artist,
            album = excluded.album,
+           album_artist = COALESCE(excluded.album_artist, tracks.album_artist),
+           genre = COALESCE(excluded.genre, tracks.genre),
+           year = COALESCE(excluded.year, tracks.year),
+           track_number = COALESCE(excluded.track_number, tracks.track_number),
+           codec = COALESCE(excluded.codec, tracks.codec),
+           bitrate = COALESCE(excluded.bitrate, tracks.bitrate),
+           sample_rate = COALESCE(excluded.sample_rate, tracks.sample_rate),
+           channels = COALESCE(excluded.channels, tracks.channels),
+           file_size = COALESCE(excluded.file_size, tracks.file_size),
            duration = CASE WHEN excluded.duration > 0 THEN excluded.duration ELSE tracks.duration END,
            artwork_uri = COALESCE(excluded.artwork_uri, tracks.artwork_uri),
            is_missing = 0`,
@@ -293,6 +355,15 @@ export async function upsertScannedTracks(items: TrackSeedInput[]): Promise<numb
           item.title,
           item.artist,
           item.album,
+          item.albumArtist,
+          item.genre,
+          item.year,
+          item.trackNumber,
+          item.codec,
+          item.bitrate,
+          item.sampleRate,
+          item.channels,
+          item.fileSize,
           item.duration,
           item.artworkUri,
           item.addedAt
@@ -302,6 +373,65 @@ export async function upsertScannedTracks(items: TrackSeedInput[]): Promise<numb
   })
 
   return items.length
+}
+
+export interface TrackDetailsPatch {
+  title?: string
+  artist?: string
+  album?: string
+  albumArtist?: string | null
+  genre?: string | null
+  year?: number | null
+  trackNumber?: number | null
+  codec?: string | null
+  bitrate?: number | null
+  sampleRate?: number | null
+  channels?: number | null
+  fileSize?: number | null
+  duration?: number
+  artworkUri?: string | null
+}
+
+export async function updateTrackDetails(
+  trackId: number,
+  patch: TrackDetailsPatch
+): Promise<MobileTrack | null> {
+  const db = await getDb()
+  await db.runAsync(
+    `UPDATE tracks
+     SET title = COALESCE(?, title),
+         artist = COALESCE(?, artist),
+         album = COALESCE(?, album),
+         album_artist = COALESCE(?, album_artist),
+         genre = COALESCE(?, genre),
+         year = COALESCE(?, year),
+         track_number = COALESCE(?, track_number),
+         codec = COALESCE(?, codec),
+         bitrate = COALESCE(?, bitrate),
+         sample_rate = COALESCE(?, sample_rate),
+         channels = COALESCE(?, channels),
+         file_size = COALESCE(?, file_size),
+         duration = CASE WHEN ? > 0 AND duration <= 0 THEN ? ELSE duration END,
+         artwork_uri = COALESCE(artwork_uri, ?)
+     WHERE id = ?`,
+    patch.title ?? null,
+    patch.artist ?? null,
+    patch.album ?? null,
+    patch.albumArtist ?? null,
+    patch.genre ?? null,
+    patch.year ?? null,
+    patch.trackNumber ?? null,
+    patch.codec ?? null,
+    patch.bitrate ?? null,
+    patch.sampleRate ?? null,
+    patch.channels ?? null,
+    patch.fileSize ?? null,
+    patch.duration ?? 0,
+    patch.duration ?? 0,
+    patch.artworkUri ?? null,
+    trackId
+  )
+  return getTrackById(trackId)
 }
 
 export async function updateTrackDuration(trackId: number, durationSec: number): Promise<void> {
@@ -400,8 +530,7 @@ export async function deletePlaylist(playlistId: number): Promise<void> {
 export async function getPlaylistTracks(playlistId: number): Promise<MobileTrack[]> {
   const db = await getDb()
   const rows = await db.getAllAsync<TrackRow>(
-    `SELECT t.id, t.folder_id, t.uri, t.media_id, t.filename, t.title, t.artist, t.album, t.duration,
-            t.artwork_uri, t.added_at, t.liked_at, t.play_count, t.last_played_at
+    `SELECT ${TRACK_SELECT_COLUMNS_ALIASED}
      FROM tracks t
      INNER JOIN playlist_tracks pt ON pt.track_id = t.id
      WHERE pt.playlist_id = ? AND t.is_missing = 0

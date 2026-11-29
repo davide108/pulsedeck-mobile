@@ -10,21 +10,27 @@ import {
 } from '../db/database'
 import { mobileAudioEngine } from '../services/audioEngine'
 import { checkForGithubUpdate, GITHUB_RELEASES_URL } from '../services/updateService'
+import {
+  extractThemePaletteFromUri,
+  presetToResolvedPalette
+} from '../shared/artworkPalette'
 import { fetchLyricsFromLrclib } from '../shared/lrclib'
 import {
   buildShuffleOrder,
   resolveNormalNextTrack,
   resolveNormalPreviousTrack
 } from '../shared/playbackOrder'
-import type {
-  AccentPresetId,
-  MobileTrack,
-  RepeatMode,
-  TrackLyrics,
-  UpdateCheckState
+import {
+  ACCENT_PRESETS,
+  type AccentPresetId,
+  type MobileTrack,
+  type RepeatMode,
+  type ResolvedThemePalette,
+  type TrackLyrics,
+  type UpdateCheckState
 } from '../shared/types'
 
-export type NowPlayingViewMode = 'artwork' | 'lyrics'
+export type NowPlayingViewMode = 'artwork' | 'queue' | 'lyrics'
 
 export interface LyricsViewState {
   loading: boolean
@@ -47,6 +53,8 @@ interface PlayerState {
   nowPlayingOpen: boolean
   nowPlayingView: NowPlayingViewMode
   accentPreset: AccentPresetId
+  dynamicThemeEnabled: boolean
+  resolvedPalette: ResolvedThemePalette
   lyricsState: LyricsViewState
   playbackError: string | null
   autoCheckUpdates: boolean
@@ -62,12 +70,19 @@ interface PlayerState {
   seekTo: (seconds: number) => Promise<void>
   toggleShuffle: () => void
   cycleRepeatMode: () => void
+  playNextInQueue: (track: MobileTrack) => void
+  addToQueue: (track: MobileTrack) => void
+  playFromQueueIndex: (index: number) => Promise<void>
+  removeFromQueueAt: (index: number) => void
+  removeFromQueue: (trackId: number) => void
+  clearUpcomingQueue: () => void
   syncUpdatedTrack: (track: MobileTrack) => void
   syncLibrarySnapshot: (tracks: MobileTrack[]) => void
   setNowPlayingOpen: (open: boolean, view?: NowPlayingViewMode) => void
   loadLyricsForTrack: (track: MobileTrack, forceRefresh?: boolean) => Promise<void>
   adjustLyricsOffset: (deltaMs: number) => Promise<void>
   setAccentPreset: (preset: AccentPresetId) => void
+  setDynamicThemeEnabled: (enabled: boolean) => void
   clearPlaybackError: () => void
   checkForUpdates: () => Promise<void>
   setAutoCheckUpdates: (enabled: boolean) => void
@@ -89,9 +104,55 @@ const INITIAL_UPDATE_STATE: UpdateCheckState = {
   message: null
 }
 
+const SEEK_LOCK_DURATION_MS = 550
+
+function normalizeShuffleIds(
+  queueTracks: MobileTrack[],
+  shuffleOrderIds: number[],
+  activeTrackId: number | null
+): number[] {
+  const validSet = new Set(queueTracks.map((t) => t.id))
+  const seen = new Set<number>()
+  const existing: number[] = []
+  for (const id of shuffleOrderIds) {
+    if (validSet.has(id) && !seen.has(id)) {
+      seen.add(id)
+      existing.push(id)
+    }
+  }
+  if (existing.length === queueTracks.length) {
+    return existing
+  }
+  return buildShuffleOrder(queueTracks, activeTrackId)
+}
+
 export const usePlayerStore = create<PlayerState>((set, get) => {
   let lyricsRequestSeq = 0
+  let paletteRequestSeq = 0
+  let seekLockUntilMs = 0
+  let pendingSeekSec: number | null = null
   const backfilledDurationIds = new Set<number>()
+
+  const refreshResolvedPalette = () => {
+    const { activeTrack, dynamicThemeEnabled, accentPreset } = get()
+    const fallbackPreset = ACCENT_PRESETS[accentPreset] ?? ACCENT_PRESETS.indigo
+    const seq = ++paletteRequestSeq
+
+    if (!dynamicThemeEnabled || !activeTrack?.artworkUri) {
+      set({ resolvedPalette: presetToResolvedPalette(fallbackPreset) })
+      return
+    }
+
+    void extractThemePaletteFromUri(activeTrack.artworkUri, fallbackPreset)
+      .then((palette) => {
+        if (seq !== paletteRequestSeq) return
+        set({ resolvedPalette: palette })
+      })
+      .catch(() => {
+        if (seq !== paletteRequestSeq) return
+        set({ resolvedPalette: presetToResolvedPalette(fallbackPreset) })
+      })
+  }
 
   return {
     initialized: false,
@@ -108,6 +169,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     nowPlayingOpen: false,
     nowPlayingView: 'artwork',
     accentPreset: 'indigo',
+    dynamicThemeEnabled: true,
+    resolvedPalette: presetToResolvedPalette(ACCENT_PRESETS.indigo),
     lyricsState: { ...EMPTY_LYRICS },
     playbackError: null,
     autoCheckUpdates: true,
@@ -117,23 +180,34 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     initPlayer: async () => {
       let shouldAutoCheck = get().autoCheckUpdates
       if (!get().initialized) {
-        const [savedShuffle, savedRepeat, savedAccent, savedAutoUpdate, savedToken] =
-          await Promise.all([
-            getSetting<boolean>('shuffle', false),
-            getSetting<RepeatMode>('repeatMode', 'off'),
-            getSetting<AccentPresetId>('accentPreset', 'indigo'),
-            getSetting<boolean>('autoCheckUpdates', true),
-            getSetting<string>('githubToken', '')
-          ])
+        const [
+          savedShuffle,
+          savedRepeat,
+          savedAccent,
+          savedDynamicTheme,
+          savedAutoUpdate,
+          savedToken
+        ] = await Promise.all([
+          getSetting<boolean>('shuffle', false),
+          getSetting<RepeatMode>('repeatMode', 'off'),
+          getSetting<AccentPresetId>('accentPreset', 'indigo'),
+          getSetting<boolean>('dynamicThemeEnabled', true),
+          getSetting<boolean>('autoCheckUpdates', true),
+          getSetting<string>('githubToken', '')
+        ])
         shouldAutoCheck = savedAutoUpdate
+        const safeAccent = ACCENT_PRESETS[savedAccent] ? savedAccent : 'indigo'
         set({
           initialized: true,
           shuffle: savedShuffle,
           repeatMode: savedRepeat,
-          accentPreset: savedAccent,
+          accentPreset: safeAccent,
+          dynamicThemeEnabled: savedDynamicTheme,
+          resolvedPalette: presetToResolvedPalette(ACCENT_PRESETS[safeAccent]),
           autoCheckUpdates: savedAutoUpdate,
           githubToken: savedToken
         })
+        refreshResolvedPalette()
       }
 
       await mobileAudioEngine.ensureReady().catch(() => {})
@@ -150,6 +224,18 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
           void updateTrackDuration(prevActive.id, snap.duration)
         }
 
+        let resolvedCurrentTime = snap.currentTime
+        if (pendingSeekSec !== null) {
+          const now = Date.now()
+          const caughtUp = Math.abs(snap.currentTime - pendingSeekSec) <= 1.25
+          if (caughtUp || now >= seekLockUntilMs) {
+            pendingSeekSec = null
+            seekLockUntilMs = 0
+          } else {
+            resolvedCurrentTime = pendingSeekSec
+          }
+        }
+
         set((state) => {
           const nextDuration =
             snap.duration > 0
@@ -163,7 +249,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
             activeTrack: nextActiveTrack,
             isPlaying: snap.isPlaying,
             isBuffering: snap.isBuffering,
-            currentTime: snap.currentTime,
+            currentTime: resolvedCurrentTime,
             duration: nextDuration,
             ...(snap.error ? { playbackError: snap.error } : {})
           }
@@ -205,6 +291,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
             : prev.shuffleOrderIds
           : prev.shuffleOrderIds
 
+      pendingSeekSec = null
+      seekLockUntilMs = 0
+
       set({
         activeTrack: track,
         queueTracks: nextQueue,
@@ -216,6 +305,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         playbackError: null,
         lyricsState: { ...EMPTY_LYRICS }
       })
+      refreshResolvedPalette()
 
       try {
         await mobileAudioEngine.loadAndPlay(track)
@@ -252,6 +342,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     },
 
     stopPlayback: async () => {
+      pendingSeekSec = null
+      seekLockUntilMs = 0
       await mobileAudioEngine.stopAndClearSession()
       set({
         activeTrack: null,
@@ -261,6 +353,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         duration: 0,
         nowPlayingOpen: false
       })
+      refreshResolvedPalette()
     },
 
     skipNext: async (reason = 'manual-next') => {
@@ -288,12 +381,16 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       }
 
       if (!resolved.nextTrack) {
+        pendingSeekSec = null
+        seekLockUntilMs = 0
         await mobileAudioEngine.stopAndClearSession()
         set({ isPlaying: false, currentTime: 0 })
         return
       }
 
       if (reason === 'natural-end' && state.repeatMode === 'one' && state.activeTrack) {
+        pendingSeekSec = 0
+        seekLockUntilMs = Date.now() + SEEK_LOCK_DURATION_MS
         await mobileAudioEngine.seekTo(0)
         await mobileAudioEngine.play()
         set({ currentTime: 0, isPlaying: true })
@@ -334,8 +431,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     },
 
     seekTo: async (seconds) => {
-      set({ currentTime: Math.max(0, seconds) })
-      await mobileAudioEngine.seekTo(seconds)
+      const target = Math.max(0, Number.isFinite(seconds) ? seconds : 0)
+      pendingSeekSec = target
+      seekLockUntilMs = Date.now() + SEEK_LOCK_DURATION_MS
+      set({ currentTime: target })
+      await mobileAudioEngine.seekTo(target)
     },
 
     toggleShuffle: () => {
@@ -357,7 +457,162 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       void setSetting('repeatMode', next)
     },
 
+    playNextInQueue: (track) => {
+      const state = get()
+      const activeId = state.activeTrack?.id ?? null
+      if (activeId !== null && track.id === activeId) {
+        return
+      }
+
+      const withoutTrack = state.queueTracks.filter((t) => t.id !== track.id)
+      const activeIdx =
+        activeId !== null ? withoutTrack.findIndex((t) => t.id === activeId) : -1
+
+      let nextQueue: MobileTrack[]
+      if (activeIdx !== -1) {
+        nextQueue = [
+          ...withoutTrack.slice(0, activeIdx + 1),
+          track,
+          ...withoutTrack.slice(activeIdx + 1)
+        ]
+      } else if (state.activeTrack) {
+        nextQueue = [state.activeTrack, track, ...withoutTrack]
+      } else {
+        nextQueue = [track, ...withoutTrack]
+      }
+
+      let nextShuffleIds = state.shuffleOrderIds
+      if (state.shuffle) {
+        const baseIds = normalizeShuffleIds(
+          state.queueTracks,
+          state.shuffleOrderIds,
+          activeId
+        ).filter((id) => id !== track.id)
+
+        if (activeId !== null) {
+          const shuffleActiveIdx = baseIds.indexOf(activeId)
+          nextShuffleIds =
+            shuffleActiveIdx !== -1
+              ? [
+                  ...baseIds.slice(0, shuffleActiveIdx + 1),
+                  track.id,
+                  ...baseIds.slice(shuffleActiveIdx + 1)
+                ]
+              : [activeId, track.id, ...baseIds]
+        } else {
+          nextShuffleIds = [track.id, ...baseIds]
+        }
+      }
+
+      set({ queueTracks: nextQueue, shuffleOrderIds: nextShuffleIds })
+    },
+
+    addToQueue: (track) => {
+      const state = get()
+      const activeId = state.activeTrack?.id ?? null
+      if (activeId !== null && track.id === activeId) {
+        if (!state.queueTracks.some((t) => t.id === track.id)) {
+          const nextQueue = [track, ...state.queueTracks]
+          const nextShuffleIds = state.shuffle
+            ? [track.id, ...state.shuffleOrderIds.filter((id) => id !== track.id)]
+            : state.shuffleOrderIds
+          set({ queueTracks: nextQueue, shuffleOrderIds: nextShuffleIds })
+        }
+        return
+      }
+
+      const withoutTrack = state.queueTracks.filter((t) => t.id !== track.id)
+      const nextQueue =
+        activeId !== null &&
+        state.activeTrack &&
+        !withoutTrack.some((t) => t.id === activeId)
+          ? [state.activeTrack, ...withoutTrack, track]
+          : [...withoutTrack, track]
+
+      let nextShuffleIds = state.shuffleOrderIds
+      if (state.shuffle) {
+        const baseIds = normalizeShuffleIds(
+          state.queueTracks,
+          state.shuffleOrderIds,
+          activeId
+        ).filter((id) => id !== track.id)
+
+        if (activeId !== null && !baseIds.includes(activeId)) {
+          nextShuffleIds = [activeId, ...baseIds, track.id]
+        } else {
+          nextShuffleIds = [...baseIds, track.id]
+        }
+      }
+
+      set({ queueTracks: nextQueue, shuffleOrderIds: nextShuffleIds })
+    },
+
+    playFromQueueIndex: async (index) => {
+      const state = get()
+      const target = state.queueTracks[index]
+      if (!target) return
+      await state.playTrack(target, undefined, true)
+    },
+
+    removeFromQueueAt: (index) => {
+      const state = get()
+      if (index < 0 || index >= state.queueTracks.length) return
+      const target = state.queueTracks[index]
+      if (!target || target.id === state.activeTrack?.id) return
+      const nextQueue = state.queueTracks.filter((_, i) => i !== index)
+      const nextShuffleIds = state.shuffle
+        ? state.shuffleOrderIds.filter((id) => id !== target.id)
+        : state.shuffleOrderIds
+      set({ queueTracks: nextQueue, shuffleOrderIds: nextShuffleIds })
+    },
+
+    removeFromQueue: (trackId) => {
+      const state = get()
+      if (state.activeTrack?.id === trackId) return
+      const nextQueue = state.queueTracks.filter((t) => t.id !== trackId)
+      if (nextQueue.length === state.queueTracks.length) return
+      const nextShuffleIds = state.shuffle
+        ? state.shuffleOrderIds.filter((id) => id !== trackId)
+        : state.shuffleOrderIds
+      set({ queueTracks: nextQueue, shuffleOrderIds: nextShuffleIds })
+    },
+
+    clearUpcomingQueue: () => {
+      const state = get()
+      const active = state.activeTrack
+      if (!active) {
+        set({
+          queueTracks: [],
+          shuffleOrderIds: state.shuffle ? [] : state.shuffleOrderIds
+        })
+        return
+      }
+
+      if (state.shuffle) {
+        const baseIds = normalizeShuffleIds(
+          state.queueTracks,
+          state.shuffleOrderIds,
+          active.id
+        )
+        const activeShuffleIdx = baseIds.indexOf(active.id)
+        const keptIds =
+          activeShuffleIdx !== -1 ? baseIds.slice(0, activeShuffleIdx + 1) : [active.id]
+        const keptSet = new Set(keptIds)
+        const filteredQueue = state.queueTracks.filter((t) => keptSet.has(t.id))
+        const nextQueue = filteredQueue.some((t) => t.id === active.id)
+          ? filteredQueue
+          : [active, ...filteredQueue]
+        set({ queueTracks: nextQueue, shuffleOrderIds: keptIds })
+        return
+      }
+
+      const activeIdx = state.queueTracks.findIndex((t) => t.id === active.id)
+      const nextQueue = activeIdx !== -1 ? state.queueTracks.slice(0, activeIdx + 1) : [active]
+      set({ queueTracks: nextQueue })
+    },
+
     syncUpdatedTrack: (track) => {
+      const prevArtworkUri = get().activeTrack?.artworkUri ?? null
       set((state) => ({
         activeTrack: state.activeTrack?.id === track.id ? track : state.activeTrack,
         queueTracks: state.queueTracks.map((t) => (t.id === track.id ? track : t)),
@@ -365,10 +620,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       }))
       if (get().activeTrack?.id === track.id) {
         mobileAudioEngine.updateLockScreenMetadata(track)
+        if ((track.artworkUri ?? null) !== prevArtworkUri) {
+          refreshResolvedPalette()
+        }
       }
     },
 
     syncLibrarySnapshot: (tracks) => {
+      const prevArtworkUri = get().activeTrack?.artworkUri ?? null
       const byId = new Map(tracks.map((t) => [t.id, t]))
       set((state) => {
         const nextActive = state.activeTrack
@@ -378,12 +637,20 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
           state.queueTracks.length > 0
             ? state.queueTracks.map((t) => byId.get(t.id) ?? t).filter((t) => byId.has(t.id))
             : tracks
+        const validIds = new Set(nextQueue.map((t) => t.id))
+        const nextShuffleIds = state.shuffle
+          ? state.shuffleOrderIds.filter((id) => validIds.has(id))
+          : state.shuffleOrderIds
         return {
           activeTrack: nextActive,
           queueTracks: nextQueue,
+          shuffleOrderIds: nextShuffleIds,
           historyStack: state.historyStack.map((t) => byId.get(t.id) ?? t)
         }
       })
+      if ((get().activeTrack?.artworkUri ?? null) !== prevArtworkUri) {
+        refreshResolvedPalette()
+      }
     },
 
     setNowPlayingOpen: (open, view) => {
@@ -463,8 +730,16 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     },
 
     setAccentPreset: (preset) => {
-      set({ accentPreset: preset })
-      void setSetting('accentPreset', preset)
+      const safePreset = ACCENT_PRESETS[preset] ? preset : 'indigo'
+      set({ accentPreset: safePreset })
+      void setSetting('accentPreset', safePreset)
+      refreshResolvedPalette()
+    },
+
+    setDynamicThemeEnabled: (enabled) => {
+      set({ dynamicThemeEnabled: enabled })
+      void setSetting('dynamicThemeEnabled', enabled)
+      refreshResolvedPalette()
     },
 
     clearPlaybackError: () => set({ playbackError: null }),

@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons'
+import { LinearGradient } from 'expo-linear-gradient'
 import { useState } from 'react'
 import {
   Alert,
@@ -11,7 +12,6 @@ import {
 } from 'react-native'
 import { TrackRow } from '../components/TrackRow'
 import { buildShuffleOrder } from '../shared/playbackOrder'
-import { ACCENT_PRESETS } from '../shared/types'
 import { useLibraryStore } from '../store/useLibraryStore'
 import { usePlayerStore } from '../store/usePlayerStore'
 import { THEME } from '../theme/colors'
@@ -30,8 +30,8 @@ export function PlaylistsScreen() {
   const activeTrackId = usePlayerStore((s) => s.activeTrack?.id ?? null)
   const isPlaying = usePlayerStore((s) => s.isPlaying)
   const accentPreset = usePlayerStore((s) => s.accentPreset)
+  const palette = usePlayerStore((s) => s.resolvedPalette)
   const playTrack = usePlayerStore((s) => s.playTrack)
-  const accent = ACCENT_PRESETS[accentPreset]
 
   const [newName, setNewName] = useState('')
 
@@ -63,7 +63,10 @@ export function PlaylistsScreen() {
     return (
       <View style={styles.root}>
         <View style={styles.drillHeader}>
-          <Pressable onPress={() => void selectPlaylist(null)} style={styles.backBtn}>
+          <Pressable
+            onPress={() => void selectPlaylist(null)}
+            style={({ pressed }) => [styles.backBtn, pressed && styles.pressed]}
+          >
             <Ionicons name="chevron-back" size={20} color={THEME.text} />
             <Text style={styles.backLabel}>Playlists</Text>
           </Pressable>
@@ -76,7 +79,11 @@ export function PlaylistsScreen() {
                     if (usePlayerStore.getState().shuffle) usePlayerStore.getState().toggleShuffle()
                     void playTrack(playlistTracks[0], playlistTracks)
                   }}
-                  style={[styles.pillBtn, { backgroundColor: accent.primary }]}
+                  style={({ pressed }) => [
+                    styles.pillBtn,
+                    { backgroundColor: palette.primary },
+                    pressed && styles.pressed
+                  ]}
                 >
                   <Ionicons name="play" size={14} color="#FFFFFF" />
                   <Text style={styles.pillBtnText}>Play</Text>
@@ -88,22 +95,29 @@ export function PlaylistsScreen() {
                     if (!usePlayerStore.getState().shuffle) usePlayerStore.getState().toggleShuffle()
                     void playTrack(first, playlistTracks)
                   }}
-                  style={styles.pillBtnSecondary}
+                  style={({ pressed }) => [styles.pillBtnSecondary, pressed && styles.pressed]}
                 >
-                  <Ionicons name="shuffle" size={14} color={accent.glow} />
+                  <Ionicons name="shuffle" size={14} color={palette.glow} />
                 </Pressable>
               </>
             )}
             <Pressable
               onPress={() => confirmDelete(selectedPlaylist.id, selectedPlaylist.name)}
-              style={styles.pillBtnSecondary}
+              style={({ pressed }) => [styles.pillBtnSecondary, pressed && styles.pressed]}
             >
               <Ionicons name="trash-outline" size={15} color={THEME.danger} />
             </Pressable>
           </View>
         </View>
 
-        <View style={styles.playlistBanner}>
+        <View style={[styles.playlistBanner, { borderColor: palette.border }]}>
+          <LinearGradient
+            colors={[palette.softBg, 'rgba(17, 19, 28, 0.25)']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            pointerEvents="none"
+            style={StyleSheet.absoluteFill}
+          />
           <Text style={styles.playlistTitle}>{selectedPlaylist.name}</Text>
           <Text style={styles.playlistSub}>
             {playlistTracks.length} track{playlistTracks.length === 1 ? '' : 's'}
@@ -120,6 +134,7 @@ export function PlaylistsScreen() {
                 isActive={item.id === activeTrackId}
                 isPlaying={item.id === activeTrackId && isPlaying}
                 accentPreset={accentPreset}
+                palette={palette}
                 onPress={() => void playTrack(item, playlistTracks)}
                 onToggleLike={() => void toggleTrackLike(item.id)}
                 onMorePress={() => setActionTrack(item)}
@@ -163,7 +178,11 @@ export function PlaylistsScreen() {
         />
         <Pressable
           onPress={() => void handleCreate()}
-          style={[styles.createBtn, { backgroundColor: accent.primary }]}
+          style={({ pressed }) => [
+            styles.createBtn,
+            { backgroundColor: palette.primary },
+            pressed && styles.pressed
+          ]}
         >
           <Ionicons name="add" size={20} color="#FFFFFF" />
         </Pressable>
@@ -180,10 +199,10 @@ export function PlaylistsScreen() {
             <View
               style={[
                 styles.playlistIcon,
-                { backgroundColor: accent.softBg, borderColor: accent.border }
+                { backgroundColor: palette.softBg, borderColor: palette.border }
               ]}
             >
-              <Ionicons name="musical-notes" size={20} color={accent.glow} />
+              <Ionicons name="musical-notes" size={20} color={palette.glow} />
             </View>
             <View style={styles.playlistMeta}>
               <Text numberOfLines={1} style={styles.playlistName}>
@@ -236,10 +255,11 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    borderRadius: 14,
+    borderRadius: 15,
     borderWidth: 1,
     borderColor: THEME.border,
-    backgroundColor: THEME.card,
+    borderTopColor: THEME.glassHighlight,
+    backgroundColor: THEME.glass,
     color: THEME.text,
     paddingHorizontal: 14,
     paddingVertical: 10,
@@ -247,7 +267,7 @@ const styles = StyleSheet.create({
   },
   createBtn: {
     width: 44,
-    borderRadius: 14,
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center'
   },
@@ -258,8 +278,11 @@ const styles = StyleSheet.create({
     marginHorizontal: 12,
     marginVertical: 4,
     padding: 10,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.03)'
+    borderRadius: 15,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.065)',
+    borderTopColor: 'rgba(255, 255, 255, 0.11)',
+    backgroundColor: THEME.glassPanel
   },
   pressed: {
     opacity: 0.75
@@ -297,7 +320,9 @@ const styles = StyleSheet.create({
   backBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4
+    gap: 4,
+    paddingVertical: 4,
+    paddingRight: 8
   },
   backLabel: {
     color: THEME.text,
@@ -327,7 +352,8 @@ const styles = StyleSheet.create({
     borderRadius: 17,
     borderWidth: 1,
     borderColor: THEME.border,
-    backgroundColor: THEME.card,
+    borderTopColor: THEME.glassHighlight,
+    backgroundColor: THEME.glass,
     alignItems: 'center',
     justifyContent: 'center'
   },
@@ -335,10 +361,11 @@ const styles = StyleSheet.create({
     marginHorizontal: 14,
     marginBottom: 8,
     padding: 14,
-    borderRadius: 16,
+    borderRadius: 18,
     borderWidth: 1,
-    borderColor: THEME.border,
-    backgroundColor: THEME.card
+    borderTopColor: THEME.glassHighlight,
+    backgroundColor: THEME.glass,
+    overflow: 'hidden'
   },
   playlistTitle: {
     color: THEME.text,

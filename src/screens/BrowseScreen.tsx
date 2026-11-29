@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons'
+import { LinearGradient } from 'expo-linear-gradient'
 import { useMemo } from 'react'
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
 import { ArtworkThumb } from '../components/ArtworkThumb'
@@ -9,7 +10,7 @@ import {
   pickPreferredArtistDisplayName
 } from '../shared/artists'
 import { buildShuffleOrder } from '../shared/playbackOrder'
-import { ACCENT_PRESETS, type MobileTrack } from '../shared/types'
+import type { MobileTrack } from '../shared/types'
 import { useLibraryStore } from '../store/useLibraryStore'
 import { usePlayerStore } from '../store/usePlayerStore'
 import { THEME } from '../theme/colors'
@@ -35,8 +36,8 @@ export function BrowseScreen() {
   const activeTrackId = usePlayerStore((s) => s.activeTrack?.id ?? null)
   const isPlaying = usePlayerStore((s) => s.isPlaying)
   const accentPreset = usePlayerStore((s) => s.accentPreset)
+  const palette = usePlayerStore((s) => s.resolvedPalette)
   const playTrack = usePlayerStore((s) => s.playTrack)
-  const accent = ACCENT_PRESETS[accentPreset]
 
   const artistGroups = useMemo<GroupItem[]>(() => {
     const map = new Map<string, GroupItem>()
@@ -106,7 +107,7 @@ export function BrowseScreen() {
           <Pressable
             onPress={() => (subTab === 'artists' ? selectArtist(null) : selectAlbum(null))}
             hitSlop={8}
-            style={styles.backBtn}
+            style={({ pressed }) => [styles.backBtn, pressed && styles.pressed]}
           >
             <Ionicons name="chevron-back" size={20} color={THEME.text} />
             <Text style={styles.backLabel}>
@@ -121,7 +122,11 @@ export function BrowseScreen() {
                 if (usePlayerStore.getState().shuffle) usePlayerStore.getState().toggleShuffle()
                 void playTrack(groupTracks[0], groupTracks)
               }}
-              style={[styles.pillBtn, { backgroundColor: accent.primary }]}
+              style={({ pressed }) => [
+                styles.pillBtn,
+                { backgroundColor: palette.primary },
+                pressed && styles.pressed
+              ]}
             >
               <Ionicons name="play" size={14} color="#FFFFFF" />
               <Text style={styles.pillBtnText}>Play</Text>
@@ -134,14 +139,21 @@ export function BrowseScreen() {
                 if (!usePlayerStore.getState().shuffle) usePlayerStore.getState().toggleShuffle()
                 void playTrack(first, groupTracks)
               }}
-              style={styles.pillBtnSecondary}
+              style={({ pressed }) => [styles.pillBtnSecondary, pressed && styles.pressed]}
             >
-              <Ionicons name="shuffle" size={14} color={accent.glow} />
+              <Ionicons name="shuffle" size={14} color={palette.glow} />
             </Pressable>
           </View>
         </View>
 
-        <View style={styles.groupBanner}>
+        <View style={[styles.groupBanner, { borderColor: palette.border }]}>
+          <LinearGradient
+            colors={[palette.softBg, 'rgba(17, 19, 28, 0.25)']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            pointerEvents="none"
+            style={StyleSheet.absoluteFill}
+          />
           <ArtworkThumb
             artworkUri={activeSelection.artworkUri}
             seed={activeSelection.name}
@@ -167,6 +179,7 @@ export function BrowseScreen() {
               isActive={item.id === activeTrackId}
               isPlaying={item.id === activeTrackId && isPlaying}
               accentPreset={accentPreset}
+              palette={palette}
               onPress={() => void playTrack(item, groupTracks)}
               onToggleLike={() => void toggleTrackLike(item.id)}
               onMorePress={() => setActionTrack(item)}
@@ -189,10 +202,13 @@ export function BrowseScreen() {
             onPress={() => setBrowseSubTab('artists')}
             style={[
               styles.segBtn,
-              subTab === 'artists' && { backgroundColor: accent.softBg }
+              subTab === 'artists' && {
+                backgroundColor: palette.softBg,
+                borderColor: palette.border
+              }
             ]}
           >
-            <Text style={[styles.segText, subTab === 'artists' && { color: accent.glow }]}>
+            <Text style={[styles.segText, subTab === 'artists' && { color: palette.glow }]}>
               Artists ({artistGroups.length})
             </Text>
           </Pressable>
@@ -200,10 +216,13 @@ export function BrowseScreen() {
             onPress={() => setBrowseSubTab('albums')}
             style={[
               styles.segBtn,
-              subTab === 'albums' && { backgroundColor: accent.softBg }
+              subTab === 'albums' && {
+                backgroundColor: palette.softBg,
+                borderColor: palette.border
+              }
             ]}
           >
-            <Text style={[styles.segText, subTab === 'albums' && { color: accent.glow }]}>
+            <Text style={[styles.segText, subTab === 'albums' && { color: palette.glow }]}>
               Albums ({albumGroups.length})
             </Text>
           </Pressable>
@@ -265,17 +284,21 @@ const styles = StyleSheet.create({
   },
   segmented: {
     flexDirection: 'row',
-    borderRadius: 14,
+    borderRadius: 15,
     borderWidth: 1,
     borderColor: THEME.border,
-    backgroundColor: THEME.card,
-    padding: 3
+    borderTopColor: THEME.glassHighlight,
+    backgroundColor: THEME.glass,
+    padding: 3,
+    gap: 4
   },
   segBtn: {
     flex: 1,
     paddingVertical: 8,
     alignItems: 'center',
-    borderRadius: 11
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'transparent'
   },
   segText: {
     color: THEME.textMuted,
@@ -289,9 +312,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
     marginHorizontal: 12,
-    marginVertical: 3,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.025)'
+    marginVertical: 3.5,
+    borderRadius: 15,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.065)',
+    borderTopColor: 'rgba(255, 255, 255, 0.11)',
+    backgroundColor: THEME.glassPanel
   },
   pressed: {
     opacity: 0.75
@@ -321,7 +347,9 @@ const styles = StyleSheet.create({
   backBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4
+    gap: 4,
+    paddingVertical: 4,
+    paddingRight: 8
   },
   backLabel: {
     color: THEME.text,
@@ -351,7 +379,8 @@ const styles = StyleSheet.create({
     borderRadius: 17,
     borderWidth: 1,
     borderColor: THEME.border,
-    backgroundColor: THEME.card,
+    borderTopColor: THEME.glassHighlight,
+    backgroundColor: THEME.glass,
     alignItems: 'center',
     justifyContent: 'center'
   },
@@ -359,13 +388,14 @@ const styles = StyleSheet.create({
     marginHorizontal: 14,
     marginBottom: 8,
     padding: 12,
-    borderRadius: 16,
+    borderRadius: 18,
     borderWidth: 1,
-    borderColor: THEME.border,
-    backgroundColor: THEME.card,
+    borderTopColor: THEME.glassHighlight,
+    backgroundColor: THEME.glass,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12
+    gap: 12,
+    overflow: 'hidden'
   },
   groupBannerText: {
     flex: 1,

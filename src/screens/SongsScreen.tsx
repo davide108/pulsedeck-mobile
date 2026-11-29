@@ -12,7 +12,7 @@ import {
 } from 'react-native'
 import { TrackRow } from '../components/TrackRow'
 import { buildShuffleOrder } from '../shared/playbackOrder'
-import { ACCENT_PRESETS, type TrackSortBy } from '../shared/types'
+import type { TrackSortBy } from '../shared/types'
 import { useLibraryStore } from '../store/useLibraryStore'
 import { usePlayerStore } from '../store/usePlayerStore'
 import { THEME } from '../theme/colors'
@@ -44,8 +44,8 @@ export function SongsScreen() {
   const activeTrackId = usePlayerStore((s) => s.activeTrack?.id ?? null)
   const isPlaying = usePlayerStore((s) => s.isPlaying)
   const accentPreset = usePlayerStore((s) => s.accentPreset)
+  const palette = usePlayerStore((s) => s.resolvedPalette)
   const playTrack = usePlayerStore((s) => s.playTrack)
-  const accent = ACCENT_PRESETS[accentPreset]
 
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -109,22 +109,29 @@ export function SongsScreen() {
         <View style={styles.headerActions}>
           <Pressable
             onPress={() => setFoldersModalOpen(true)}
-            style={styles.pillBtnSecondary}
+            style={({ pressed }) => [styles.pillBtnSecondary, pressed && styles.pressed]}
           >
-            <Ionicons name="folder-open-outline" size={14} color={accent.glow} />
+            <Ionicons name="folder-open-outline" size={14} color={palette.glow} />
             <Text style={styles.pillBtnSecondaryText}>Folders</Text>
           </Pressable>
           {filtered.length > 0 && (
             <>
               <Pressable
                 onPress={handlePlayAll}
-                style={[styles.pillBtn, { backgroundColor: accent.primary }]}
+                style={({ pressed }) => [
+                  styles.pillBtn,
+                  { backgroundColor: palette.primary },
+                  pressed && styles.pressed
+                ]}
               >
                 <Ionicons name="play" size={14} color="#FFFFFF" />
                 <Text style={styles.pillBtnText}>Play</Text>
               </Pressable>
-              <Pressable onPress={handleShufflePlay} style={styles.iconPillBtn}>
-                <Ionicons name="shuffle" size={15} color={accent.glow} />
+              <Pressable
+                onPress={handleShufflePlay}
+                style={({ pressed }) => [styles.iconPillBtn, pressed && styles.pressed]}
+              >
+                <Ionicons name="shuffle" size={15} color={palette.glow} />
               </Pressable>
             </>
           )}
@@ -162,15 +169,17 @@ export function SongsScreen() {
               <Pressable
                 key={opt.id}
                 onPress={() => setSort(opt.id)}
-                style={[
+                style={({ pressed }) => [
                   styles.sortChip,
                   active && {
-                    backgroundColor: accent.softBg,
-                    borderColor: accent.border
-                  }
+                    backgroundColor: palette.softBg,
+                    borderColor: palette.border,
+                    borderTopColor: THEME.glassHighlight
+                  },
+                  pressed && styles.pressed
                 ]}
               >
-                <Text style={[styles.sortLabel, active && { color: accent.glow }]}>
+                <Text style={[styles.sortLabel, active && { color: palette.glow }]}>
                   {opt.label}
                   {active ? (sortDir === 'asc' ? ' ↑' : ' ↓') : ''}
                 </Text>
@@ -186,10 +195,14 @@ export function SongsScreen() {
           <View
             style={[
               styles.emptyBadge,
-              { backgroundColor: accent.softBg, borderColor: accent.border }
+              {
+                backgroundColor: palette.softBg,
+                borderColor: palette.border,
+                borderTopColor: THEME.glassHighlight
+              }
             ]}
           >
-            <Ionicons name="folder-open" size={34} color={accent.glow} />
+            <Ionicons name="folder-open" size={34} color={palette.glow} />
           </View>
           <Text style={styles.emptyTitle}>Choose Music Folders</Text>
           <Text style={styles.emptyBody}>
@@ -199,7 +212,11 @@ export function SongsScreen() {
           <Pressable
             onPress={() => void addFolderAndScan()}
             disabled={isScanning}
-            style={[styles.primaryCta, { backgroundColor: accent.primary }]}
+            style={({ pressed }) => [
+              styles.primaryCta,
+              { backgroundColor: palette.primary },
+              pressed && styles.pressed
+            ]}
           >
             {isScanning ? (
               <ActivityIndicator color="#FFFFFF" size="small" />
@@ -216,7 +233,7 @@ export function SongsScreen() {
           {folders.length > 0 && (
             <Pressable
               onPress={() => setFoldersModalOpen(true)}
-              style={styles.secondaryCta}
+              style={({ pressed }) => [styles.secondaryCta, pressed && styles.pressed]}
             >
               <Ionicons name="settings-outline" size={16} color={THEME.text} />
               <Text style={styles.secondaryCtaText}>
@@ -235,6 +252,7 @@ export function SongsScreen() {
               isActive={item.id === activeTrackId}
               isPlaying={item.id === activeTrackId && isPlaying}
               accentPreset={accentPreset}
+              palette={palette}
               onPress={() => void playTrack(item, filtered)}
               onToggleLike={() => void toggleTrackLike(item.id)}
               onMorePress={() => setActionTrack(item)}
@@ -257,6 +275,9 @@ export function SongsScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1
+  },
+  pressed: {
+    opacity: 0.76
   },
   header: {
     paddingHorizontal: 16,
@@ -304,7 +325,8 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     borderWidth: 1,
     borderColor: THEME.border,
-    backgroundColor: THEME.card
+    borderTopColor: THEME.glassHighlight,
+    backgroundColor: THEME.glass
   },
   pillBtnSecondaryText: {
     color: THEME.text,
@@ -317,7 +339,8 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     borderColor: THEME.border,
-    backgroundColor: THEME.card,
+    borderTopColor: THEME.glassHighlight,
+    backgroundColor: THEME.glass,
     alignItems: 'center',
     justifyContent: 'center'
   },
@@ -329,10 +352,11 @@ const styles = StyleSheet.create({
     marginTop: 4,
     paddingHorizontal: 12,
     paddingVertical: 9,
-    borderRadius: 14,
+    borderRadius: 15,
     borderWidth: 1,
     borderColor: THEME.border,
-    backgroundColor: THEME.card
+    borderTopColor: THEME.glassHighlight,
+    backgroundColor: THEME.glass
   },
   searchInput: {
     flex: 1,
@@ -354,7 +378,8 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     borderWidth: 1,
     borderColor: THEME.border,
-    backgroundColor: THEME.card
+    borderTopColor: THEME.glassHighlight,
+    backgroundColor: THEME.glassPanel
   },
   sortLabel: {
     color: THEME.textMuted,
@@ -416,7 +441,8 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1,
     borderColor: THEME.border,
-    backgroundColor: THEME.card
+    borderTopColor: THEME.glassHighlight,
+    backgroundColor: THEME.glass
   },
   secondaryCtaText: {
     color: THEME.text,

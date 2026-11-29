@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons'
+import { LinearGradient } from 'expo-linear-gradient'
 import {
   ActivityIndicator,
   Alert,
@@ -9,7 +10,6 @@ import {
   Text,
   View
 } from 'react-native'
-import { ACCENT_PRESETS } from '../shared/types'
 import { useLibraryStore } from '../store/useLibraryStore'
 import { usePlayerStore } from '../store/usePlayerStore'
 import { THEME } from '../theme/colors'
@@ -25,8 +25,7 @@ export function FoldersModal() {
   const rescanAllFolders = useLibraryStore((s) => s.rescanAllFolders)
   const removeMusicFolder = useLibraryStore((s) => s.removeMusicFolder)
 
-  const accentPreset = usePlayerStore((s) => s.accentPreset)
-  const accent = ACCENT_PRESETS[accentPreset]
+  const palette = usePlayerStore((s) => s.resolvedPalette)
 
   const confirmRemove = (folderId: number, name: string) => {
     Alert.alert(
@@ -48,25 +47,56 @@ export function FoldersModal() {
       visible={open}
       transparent
       animationType="fade"
+      statusBarTranslucent
       onRequestClose={() => setFoldersModalOpen(false)}
     >
       <Pressable style={styles.backdrop} onPress={() => setFoldersModalOpen(false)}>
-        <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation()}>
+        <Pressable
+          style={[
+            styles.sheet,
+            {
+              borderColor: palette.border,
+              borderTopColor: THEME.glassHighlight
+            }
+          ]}
+          onPress={(e) => e.stopPropagation()}
+        >
+          <LinearGradient
+            colors={[palette.softBg, 'rgba(23, 26, 38, 0)']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 0.9, y: 0.7 }}
+            pointerEvents="none"
+            style={styles.sheetGlow}
+          />
+
+          <View style={styles.grabberWrap}>
+            <View style={styles.grabber} />
+          </View>
+
           <View style={styles.header}>
-            <View>
+            <View style={styles.headerText}>
               <Text style={styles.title}>Music Folders</Text>
               <Text style={styles.sub}>
                 Pick one or multiple folders on your phone to index
               </Text>
             </View>
-            <Pressable onPress={() => setFoldersModalOpen(false)} hitSlop={10}>
-              <Ionicons name="close" size={22} color={THEME.textMuted} />
+            <Pressable
+              onPress={() => setFoldersModalOpen(false)}
+              hitSlop={10}
+              style={({ pressed }) => [styles.closeBtn, pressed && styles.pressed]}
+            >
+              <Ionicons name="close" size={19} color={THEME.textMuted} />
             </Pressable>
           </View>
 
           {isScanning && (
-            <View style={[styles.scanBar, { borderColor: accent.border, backgroundColor: accent.softBg }]}>
-              <ActivityIndicator size="small" color={accent.glow} />
+            <View
+              style={[
+                styles.scanBar,
+                { borderColor: palette.border, backgroundColor: palette.softBg }
+              ]}
+            >
+              <ActivityIndicator size="small" color={palette.glow} />
               <Text numberOfLines={1} style={styles.scanText}>
                 Scanning {scanFolderName ?? 'folder'} ({scannedCount} files)...
               </Text>
@@ -84,8 +114,13 @@ export function FoldersModal() {
             ) : (
               folders.map((folder) => (
                 <View key={folder.id} style={styles.folderCard}>
-                  <View style={[styles.folderIcon, { backgroundColor: accent.softBg }]}>
-                    <Ionicons name="folder" size={20} color={accent.glow} />
+                  <View
+                    style={[
+                      styles.folderIcon,
+                      { backgroundColor: palette.softBg, borderColor: palette.border }
+                    ]}
+                  >
+                    <Ionicons name="folder" size={20} color={palette.glow} />
                   </View>
                   <View style={styles.folderInfo}>
                     <Text numberOfLines={1} style={styles.folderName}>
@@ -99,7 +134,7 @@ export function FoldersModal() {
                   <Pressable
                     onPress={() => confirmRemove(folder.id, folder.name)}
                     hitSlop={8}
-                    style={styles.trashBtn}
+                    style={({ pressed }) => [styles.trashBtn, pressed && styles.pressed]}
                   >
                     <Ionicons name="trash-outline" size={18} color={THEME.danger} />
                   </Pressable>
@@ -112,7 +147,11 @@ export function FoldersModal() {
             <Pressable
               onPress={() => void addFolderAndScan()}
               disabled={isScanning}
-              style={[styles.primaryBtn, { backgroundColor: accent.primary }]}
+              style={({ pressed }) => [
+                styles.primaryBtn,
+                { backgroundColor: palette.primary },
+                pressed && styles.pressed
+              ]}
             >
               <Ionicons name="folder-open" size={18} color="#FFFFFF" />
               <Text style={styles.primaryBtnText}>Add Music Folder</Text>
@@ -122,9 +161,9 @@ export function FoldersModal() {
               <Pressable
                 onPress={() => void rescanAllFolders()}
                 disabled={isScanning}
-                style={styles.secondaryBtn}
+                style={({ pressed }) => [styles.secondaryBtn, pressed && styles.pressed]}
               >
-                <Ionicons name="refresh" size={17} color={accent.glow} />
+                <Ionicons name="refresh" size={17} color={palette.glow} />
                 <Text style={styles.secondaryBtnText}>Rescan All Folders</Text>
               </Pressable>
             )}
@@ -138,25 +177,49 @@ export function FoldersModal() {
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.68)',
+    backgroundColor: 'rgba(4, 5, 10, 0.72)',
     justifyContent: 'flex-end'
   },
   sheet: {
-    backgroundColor: '#121522',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    backgroundColor: THEME.glassElevated,
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
     borderWidth: 1,
-    borderColor: THEME.border,
     maxHeight: '80%',
-    paddingBottom: 22
+    paddingBottom: 22,
+    overflow: 'hidden'
+  },
+  sheetGlow: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 150
+  },
+  grabberWrap: {
+    alignItems: 'center',
+    paddingTop: 10
+  },
+  grabber: {
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: 'rgba(255, 255, 255, 0.22)'
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: 16,
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 14,
     borderBottomWidth: 1,
     borderBottomColor: THEME.border
+  },
+  headerText: {
+    flex: 1,
+    minWidth: 0
   },
   title: {
     color: THEME.text,
@@ -168,6 +231,19 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 2
   },
+  closeBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: THEME.glassPanel,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  pressed: {
+    opacity: 0.72
+  },
   scanBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -176,7 +252,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 1
   },
   scanText: {
@@ -208,15 +284,17 @@ const styles = StyleSheet.create({
     gap: 12,
     padding: 10,
     marginBottom: 8,
-    borderRadius: 14,
+    borderRadius: 15,
     borderWidth: 1,
     borderColor: THEME.border,
-    backgroundColor: 'rgba(255,255,255,0.03)'
+    borderTopColor: THEME.glassHighlight,
+    backgroundColor: THEME.glassPanel
   },
   folderIcon: {
     width: 40,
     height: 40,
     borderRadius: 12,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center'
   },
@@ -267,7 +345,8 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1,
     borderColor: THEME.border,
-    backgroundColor: THEME.card
+    borderTopColor: THEME.glassHighlight,
+    backgroundColor: THEME.glassPanel
   },
   secondaryBtnText: {
     color: THEME.text,

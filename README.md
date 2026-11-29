@@ -11,7 +11,7 @@ Built for everyday offline listening on the go, with folder-based music importin
 Download the latest `.apk` from the [**Releases**](https://github.com/davide108/pulsedeck-mobile/releases/latest) page:
 
 ### Android
-- **`PulseDeck-Mobile-v0.1.1.apk`** — Direct Android installer
+- **`PulseDeck-Mobile-v0.1.2.apk`** — Direct Android installer
 
 > **Android Installation Note:** Open the downloaded `.apk` on your phone. If prompted on first install, allow **Install unknown apps** for your browser or file manager, then tap **Install**.
 
@@ -27,7 +27,8 @@ Download the latest `.apk` from the [**Releases**](https://github.com/davide108/
 ### Music Library & Playback
 - **Your Music Folders, Your Way:** Pick one or multiple specific folders on your device—no messy system-wide voice notes or ringtones mixed into your library—and rescan or remove folders anytime.
 - **Wide Format & Tag Support:** Plays `.mp3`, `.flac`, `.m4a`, `.aac`, `.mp4`, `.ogg`, `.opus`, and `.wav` files with embedded cover artwork, artist/album tags, folder cover images, accurate song durations, and clean `Artist - Title` filename fallback when tags are missing.
-- **Fast Search & Title Sorting:** Defaults to **Title (A → Z)** sorting with instant search and quick sorting by Title, Artist, Album, Recently Added, or Duration, plus **Shuffle** and **Repeat** (*Off*, *Repeat All*, *Repeat One*).
+- **Fast Search, Song Details & Title Sorting:** Defaults to **Title (A → Z)** sorting with instant search and quick sorting by Title, Artist, Recently Added, Play Count, or Duration, plus **Shuffle** and **Repeat** (*Off*, *Repeat All*, *Repeat One*). Open **Song Details** from any track menu or Now Playing to inspect tags, format/codec, bitrate, sample rate, channels, file size, play stats, and file path.
+- **Expressive Now Playing & Up Next Queue:** Swipe down on the Now Playing sheet to dismiss, enjoy responsive artwork/button animations and a smooth precision seekbar, and scroll down (or switch to **Queue**) to view and manage **Up Next**—plus **Play Next** and **Add to Queue** from any track menu.
 - **Clean Background & Lock-Screen Playback:** Keep listening with the screen off using Android notification and lock-screen media controls, dismiss playback anytime with the Mini-Player **`✕`** button, and close the app without leaving stuck notifications behind.
 
 ### Liked Songs, Playlists & Multi-Artist Browse
@@ -40,8 +41,8 @@ Download the latest `.apk` from the [**Releases**](https://github.com/davide108/
 - **Timing Offset & Offline Cache:** Fine-tune lyric sync (`-0.25s` / `+0.25s`) per song and view previously loaded lyrics offline anytime.
 
 ### Customization & Updates
-- **Dark Glass Themes:** Choose from 5 accent color presets in **Settings** (*Pulse Indigo*, *Neon Rose*, *Club Emerald*, *Amber Glow*, and *Electric Violet*).
-- **In-App Update Checks:** Check for new releases directly from **Settings → Software Updates** (or automatically on startup) and jump straight to the latest APK download.
+- **Frosted Glass Design & Adaptive Artwork Colors:** Desktop-inspired translucent glass panels, glowing ambient backdrops, and **Adaptive Artwork Colors** that automatically match your currently playing album cover (with 5 accent color presets in **Settings**—*Pulse Indigo*, *Neon Rose*, *Club Emerald*, *Amber Glow*, and *Electric Violet*—as your base or fallback theme).
+- **In-App Update Checks:** Check for new releases directly from **Settings → App Updates** (or automatically on startup) and jump straight to the latest APK download.
 
 ---
 

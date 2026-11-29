@@ -16,6 +16,7 @@ import {
   toggleTrackLike
 } from '../db/database'
 import {
+  inspectTrackDetails,
   pickMusicFolder,
   scanMusicFolders,
   scanSingleMusicFolder
@@ -51,6 +52,7 @@ interface LibraryState {
   scannedCount: number
   foldersModalOpen: boolean
   actionTrack: MobileTrack | null
+  detailsTrack: MobileTrack | null
   statusMessage: string | null
 
   initLibrary: () => Promise<void>
@@ -78,11 +80,14 @@ interface LibraryState {
   removeTrackFromPlaylist: (playlistId: number, trackId: number) => Promise<void>
 
   setActionTrack: (track: MobileTrack | null) => void
+  setDetailsTrack: (track: MobileTrack | null) => void
+  openTrackDetails: (track: MobileTrack) => Promise<void>
   clearStatusMessage: () => void
 }
 
 export const useLibraryStore = create<LibraryState>((set, get) => {
   const likeMutationSeq = new Map<number, number>()
+  let detailsInspectSeq = 0
 
   return {
     isReady: false,
@@ -104,6 +109,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => {
     scannedCount: 0,
     foldersModalOpen: false,
     actionTrack: null,
+    detailsTrack: null,
     statusMessage: null,
 
     initLibrary: async () => {
@@ -258,6 +264,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => {
       const prevTracks = get().tracks
       const prevPlaylistTracks = get().playlistTracks
       const prevActionTrack = get().actionTrack
+      const prevDetailsTrack = get().detailsTrack
       const existing =
         prevTracks.find((t) => t.id === trackId) ??
         (usePlayerStore.getState().activeTrack?.id === trackId
@@ -277,7 +284,8 @@ export const useLibraryStore = create<LibraryState>((set, get) => {
       set((state) => ({
         tracks: state.tracks.map(patch),
         playlistTracks: state.playlistTracks.map(patch),
-        actionTrack: state.actionTrack ? patch(state.actionTrack) : null
+        actionTrack: state.actionTrack ? patch(state.actionTrack) : null,
+        detailsTrack: state.detailsTrack ? patch(state.detailsTrack) : null
       }))
       usePlayerStore.getState().syncUpdatedTrack(patch(existing))
 
@@ -288,7 +296,8 @@ export const useLibraryStore = create<LibraryState>((set, get) => {
           set((state) => ({
             tracks: state.tracks.map((t) => (t.id === updated.id ? updated : t)),
             playlistTracks: state.playlistTracks.map((t) => (t.id === updated.id ? updated : t)),
-            actionTrack: state.actionTrack?.id === updated.id ? updated : state.actionTrack
+            actionTrack: state.actionTrack?.id === updated.id ? updated : state.actionTrack,
+            detailsTrack: state.detailsTrack?.id === updated.id ? updated : state.detailsTrack
           }))
           usePlayerStore.getState().syncUpdatedTrack(updated)
         }
@@ -298,6 +307,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => {
             tracks: prevTracks,
             playlistTracks: prevPlaylistTracks,
             actionTrack: prevActionTrack,
+            detailsTrack: prevDetailsTrack,
             statusMessage: err instanceof Error ? err.message : 'Failed to update liked state.'
           })
           usePlayerStore.getState().syncUpdatedTrack(existing)
@@ -313,7 +323,8 @@ export const useLibraryStore = create<LibraryState>((set, get) => {
       set((state) => ({
         tracks: state.tracks.filter((t) => t.id !== trackId),
         playlistTracks: state.playlistTracks.filter((t) => t.id !== trackId),
-        actionTrack: state.actionTrack?.id === trackId ? null : state.actionTrack
+        actionTrack: state.actionTrack?.id === trackId ? null : state.actionTrack,
+        detailsTrack: state.detailsTrack?.id === trackId ? null : state.detailsTrack
       }))
       await get().refreshLibrary()
     },
@@ -362,6 +373,32 @@ export const useLibraryStore = create<LibraryState>((set, get) => {
     },
 
     setActionTrack: (track) => set({ actionTrack: track }),
+    setDetailsTrack: (track) => {
+      detailsInspectSeq++
+      set({ detailsTrack: track })
+    },
+    openTrackDetails: async (track) => {
+      const seq = ++detailsInspectSeq
+      set({ detailsTrack: track })
+
+      const needsInspection =
+        track.fileSize === null ||
+        track.codec === null ||
+        track.sampleRate === null
+      if (!needsInspection) return
+
+      const enriched = await inspectTrackDetails(track)
+      set((state) => ({
+        tracks: state.tracks.map((t) => (t.id === enriched.id ? enriched : t)),
+        playlistTracks: state.playlistTracks.map((t) => (t.id === enriched.id ? enriched : t)),
+        actionTrack: state.actionTrack?.id === enriched.id ? enriched : state.actionTrack,
+        detailsTrack:
+          seq === detailsInspectSeq && state.detailsTrack?.id === enriched.id
+            ? enriched
+            : state.detailsTrack
+      }))
+      usePlayerStore.getState().syncUpdatedTrack(enriched)
+    },
     clearStatusMessage: () => set({ statusMessage: null })
   }
 })

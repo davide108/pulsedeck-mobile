@@ -38,6 +38,7 @@ export function ArtworkThumb({
     return (
       <Image
         source={{ uri: artworkUri }}
+        resizeMode="cover"
         style={[
           styles.image,
           { width: size, height: size, borderRadius: radius }
@@ -65,12 +66,16 @@ export function ArtworkThumb({
 
 const styles = StyleSheet.create({
   image: {
-    backgroundColor: '#161926'
+    backgroundColor: '#161926',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.14)'
   },
   fallback: {
     alignItems: 'center',
     justifyContent: 'center',
-    overflow: 'hidden'
+    overflow: 'hidden',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.16)'
   },
   innerGlow: {
     alignItems: 'center',

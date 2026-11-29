@@ -2,12 +2,13 @@ import { Directory, File, FileMode } from 'expo-file-system'
 import {
   pruneMissingFolderTracks,
   updateFolderLastScanned,
+  updateTrackDetails,
   upsertFolder,
   upsertScannedTracks
 } from '../db/database'
 import { parseAudioMetadata, type RandomAccessReader } from '../shared/audioMetadata'
 import { deriveTrackMetadataFromFilename } from '../shared/format'
-import type { FolderRecord, TrackSeedInput } from '../shared/types'
+import type { FolderRecord, MobileTrack, TrackSeedInput } from '../shared/types'
 import { cacheFolderCoverFile, saveEmbeddedArtwork } from './artworkCache'
 
 const AUDIO_FILE_RE = /\.(mp3|flac|m4a|aac|wav|ogg|opus|wma|mp4)$/i
@@ -61,14 +62,28 @@ export async function pickMusicFolder(): Promise<FolderRecord | null> {
   }
 }
 
-async function readMetadataForFile(file: File): Promise<{
+interface ReadFileMetadataResult {
   title: string
   artist: string
   album: string
+  albumArtist: string | null
+  genre: string | null
+  year: number | null
+  trackNumber: number | null
+  codec: string | null
+  bitrate: number | null
+  sampleRate: number | null
+  channels: number | null
+  fileSize: number | null
   duration: number
   artworkUri: string | null
-}> {
-  const filename = file.name || 'Unknown Track.mp3'
+}
+
+async function readMetadataForFile(
+  file: File,
+  options?: { filenameHint?: string; skipArtwork?: boolean }
+): Promise<ReadFileMetadataResult> {
+  const filename = options?.filenameHint || file.name || 'Unknown Track.mp3'
   let handle: ReturnType<File['open']> | null = null
   try {
     handle = file.open(FileMode.ReadOnly)
@@ -89,21 +104,40 @@ async function readMetadataForFile(file: File): Promise<{
       parsed.artist,
       parsed.album
     )
-    const artworkUri = await saveEmbeddedArtwork(parsed.artwork)
+    const artworkUri = options?.skipArtwork ? null : await saveEmbeddedArtwork(parsed.artwork)
 
     return {
       title: fallback.title,
       artist: fallback.artist,
       album: fallback.album,
+      albumArtist: parsed.albumArtist,
+      genre: parsed.genre,
+      year: parsed.year,
+      trackNumber: parsed.trackNumber,
+      codec: parsed.codec,
+      bitrate: parsed.bitrate,
+      sampleRate: parsed.sampleRate,
+      channels: parsed.channels,
+      fileSize: size > 0 ? size : null,
       duration: parsed.duration,
       artworkUri
     }
   } catch {
     const fallback = deriveTrackMetadataFromFilename(filename)
+    const fallbackSize = typeof file.size === 'number' && file.size > 0 ? file.size : null
     return {
       title: fallback.title,
       artist: fallback.artist,
       album: fallback.album,
+      albumArtist: null,
+      genre: null,
+      year: null,
+      trackNumber: null,
+      codec: null,
+      bitrate: null,
+      sampleRate: null,
+      channels: null,
+      fileSize: fallbackSize,
       duration: 0,
       artworkUri: null
     }
@@ -113,6 +147,32 @@ async function readMetadataForFile(file: File): Promise<{
     } catch {
       // Ignore close error
     }
+  }
+}
+
+export async function inspectTrackDetails(track: MobileTrack): Promise<MobileTrack> {
+  try {
+    const file = new File(track.uri)
+    const meta = await readMetadataForFile(file, {
+      filenameHint: track.filename,
+      skipArtwork: Boolean(track.artworkUri)
+    })
+    const updated = await updateTrackDetails(track.id, {
+      albumArtist: meta.albumArtist ?? track.albumArtist,
+      genre: meta.genre ?? track.genre,
+      year: meta.year ?? track.year,
+      trackNumber: meta.trackNumber ?? track.trackNumber,
+      codec: meta.codec ?? track.codec,
+      bitrate: meta.bitrate ?? track.bitrate,
+      sampleRate: meta.sampleRate ?? track.sampleRate,
+      channels: meta.channels ?? track.channels,
+      fileSize: meta.fileSize ?? track.fileSize,
+      duration: track.duration <= 0 ? meta.duration : track.duration,
+      artworkUri: track.artworkUri ?? meta.artworkUri
+    })
+    return updated ?? track
+  } catch {
+    return track
   }
 }
 
@@ -177,6 +237,15 @@ async function scanDirectoryRecursive(
       title: meta.title,
       artist: meta.artist,
       album: meta.album,
+      albumArtist: meta.albumArtist,
+      genre: meta.genre,
+      year: meta.year,
+      trackNumber: meta.trackNumber,
+      codec: meta.codec,
+      bitrate: meta.bitrate,
+      sampleRate: meta.sampleRate,
+      channels: meta.channels,
+      fileSize: meta.fileSize,
       duration: meta.duration,
       artworkUri,
       addedAt:

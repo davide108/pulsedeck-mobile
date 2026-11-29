@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons'
+import { LinearGradient } from 'expo-linear-gradient'
 import { StatusBar } from 'expo-status-bar'
 import { useEffect } from 'react'
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native'
@@ -7,12 +8,13 @@ import { FoldersModal } from './src/components/FoldersModal'
 import { MiniPlayerBar } from './src/components/MiniPlayerBar'
 import { NowPlayingModal } from './src/components/NowPlayingModal'
 import { TrackActionsModal } from './src/components/TrackActionsModal'
+import { TrackDetailsModal } from './src/components/TrackDetailsModal'
 import { BrowseScreen } from './src/screens/BrowseScreen'
 import { LikedScreen } from './src/screens/LikedScreen'
 import { PlaylistsScreen } from './src/screens/PlaylistsScreen'
 import { SettingsScreen } from './src/screens/SettingsScreen'
 import { SongsScreen } from './src/screens/SongsScreen'
-import { ACCENT_PRESETS, type LibraryTab } from './src/shared/types'
+import type { LibraryTab } from './src/shared/types'
 import { useLibraryStore } from './src/store/useLibraryStore'
 import { usePlayerStore } from './src/store/usePlayerStore'
 import { THEME } from './src/theme/colors'
@@ -38,11 +40,10 @@ export default function App() {
   const initLibrary = useLibraryStore((s) => s.initLibrary)
 
   const initPlayer = usePlayerStore((s) => s.initPlayer)
-  const accentPreset = usePlayerStore((s) => s.accentPreset)
+  const palette = usePlayerStore((s) => s.resolvedPalette)
   const playbackError = usePlayerStore((s) => s.playbackError)
   const clearPlaybackError = usePlayerStore((s) => s.clearPlaybackError)
   const updateState = usePlayerStore((s) => s.updateState)
-  const accent = ACCENT_PRESETS[accentPreset]
 
   useEffect(() => {
     let cleanupPlayer: (() => void) | undefined
@@ -67,16 +68,39 @@ export default function App() {
       <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
         <StatusBar style="light" />
 
+        {/* Adaptive radial-like ambient glow layers */}
+        <LinearGradient
+          colors={[palette.ambientTop, 'rgba(9, 10, 15, 0)']}
+          start={{ x: 0.08, y: 0.03 }}
+          end={{ x: 0.72, y: 0.54 }}
+          pointerEvents="none"
+          style={StyleSheet.absoluteFill}
+        />
+        <LinearGradient
+          colors={['rgba(9, 10, 15, 0)', palette.ambientBottom]}
+          start={{ x: 0.28, y: 0.46 }}
+          end={{ x: 0.92, y: 0.97 }}
+          pointerEvents="none"
+          style={StyleSheet.absoluteFill}
+        />
+
         {updateState.status === 'available' && (
           <Pressable
             onPress={() => void Linking.openURL(updateState.downloadUrl || updateState.releaseUrl)}
-            style={[styles.banner, { borderColor: accent.border, backgroundColor: accent.softBg }]}
+            style={[
+              styles.banner,
+              {
+                borderColor: palette.border,
+                borderTopColor: THEME.glassHighlight,
+                backgroundColor: palette.softBg
+              }
+            ]}
           >
-            <Ionicons name="cloud-download-outline" size={16} color={accent.glow} />
+            <Ionicons name="cloud-download-outline" size={16} color={palette.glow} />
             <Text numberOfLines={1} style={styles.bannerText}>
               Update v{updateState.latestVersion} ready — tap to download APK
             </Text>
-            <Ionicons name="open-outline" size={15} color={accent.glow} />
+            <Ionicons name="open-outline" size={15} color={palette.glow} />
           </Pressable>
         )}
 
@@ -90,7 +114,11 @@ export default function App() {
               styles.banner,
               playbackError
                 ? styles.bannerError
-                : { borderColor: accent.border, backgroundColor: accent.softBg }
+                : {
+                    borderColor: palette.border,
+                    borderTopColor: THEME.glassHighlight,
+                    backgroundColor: palette.softBg
+                  }
             ]}
           >
             <Text numberOfLines={2} style={styles.bannerText}>
@@ -113,16 +141,26 @@ export default function App() {
         <View style={styles.tabBar}>
           {TAB_ITEMS.map((tab) => {
             const active = activeTab === tab.id
-            const activeColor = tab.id === 'liked' ? THEME.rose : accent.glow
+            const activeColor = tab.id === 'liked' ? THEME.rose : palette.glow
+            const activeBg = tab.id === 'liked' ? THEME.roseSoft : palette.softBg
+            const activeBorder =
+              tab.id === 'liked' ? 'rgba(244, 63, 94, 0.35)' : palette.border
             return (
               <Pressable
                 key={tab.id}
                 onPress={() => setActiveTab(tab.id)}
-                style={styles.tabBtn}
+                style={({ pressed }) => [
+                  styles.tabBtn,
+                  active && {
+                    backgroundColor: activeBg,
+                    borderColor: activeBorder
+                  },
+                  pressed && styles.tabPressed
+                ]}
               >
                 <Ionicons
                   name={active ? tab.activeIcon : tab.icon}
-                  size={21}
+                  size={20}
                   color={active ? activeColor : THEME.textDim}
                 />
                 <Text
@@ -140,6 +178,7 @@ export default function App() {
 
         <NowPlayingModal />
         <TrackActionsModal />
+        <TrackDetailsModal />
         <FoldersModal />
       </SafeAreaView>
     </SafeAreaProvider>
@@ -149,14 +188,15 @@ export default function App() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: THEME.bg
+    backgroundColor: THEME.bg,
+    overflow: 'hidden'
   },
   banner: {
     marginHorizontal: 14,
     marginTop: 6,
     paddingHorizontal: 12,
     paddingVertical: 9,
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
@@ -178,21 +218,32 @@ const styles = StyleSheet.create({
   },
   tabBar: {
     flexDirection: 'row',
-    borderTopWidth: 1,
-    borderTopColor: THEME.border,
-    backgroundColor: '#0D0F18',
-    paddingVertical: 6,
-    paddingHorizontal: 4
+    marginHorizontal: 10,
+    marginBottom: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderTopColor: THEME.glassHighlight,
+    backgroundColor: THEME.glassTabBar,
+    paddingVertical: 5,
+    paddingHorizontal: 5,
+    gap: 3
   },
   tabBtn: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 4,
+    paddingVertical: 6,
+    borderRadius: 15,
+    borderWidth: 1,
+    borderColor: 'transparent',
     gap: 2
   },
+  tabPressed: {
+    opacity: 0.78
+  },
   tabLabel: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '600'
   }
 })

@@ -35,13 +35,15 @@ export function SettingsScreen() {
 
   const accentPreset = usePlayerStore((s) => s.accentPreset)
   const setAccentPreset = usePlayerStore((s) => s.setAccentPreset)
+  const dynamicThemeEnabled = usePlayerStore((s) => s.dynamicThemeEnabled)
+  const setDynamicThemeEnabled = usePlayerStore((s) => s.setDynamicThemeEnabled)
+  const palette = usePlayerStore((s) => s.resolvedPalette)
   const updateState = usePlayerStore((s) => s.updateState)
   const autoCheckUpdates = usePlayerStore((s) => s.autoCheckUpdates)
   const githubToken = usePlayerStore((s) => s.githubToken)
   const checkForUpdates = usePlayerStore((s) => s.checkForUpdates)
   const setAutoCheckUpdates = usePlayerStore((s) => s.setAutoCheckUpdates)
   const setGithubToken = usePlayerStore((s) => s.setGithubToken)
-  const accent = ACCENT_PRESETS[accentPreset]
 
   const [showTokenInput, setShowTokenInput] = useState(false)
   const [tokenDraft, setTokenDraft] = useState(githubToken)
@@ -79,7 +81,7 @@ export function SettingsScreen() {
           <View style={styles.folderList}>
             {folders.map((folder) => (
               <View key={folder.id} style={styles.folderRow}>
-                <Ionicons name="folder" size={18} color={accent.glow} />
+                <Ionicons name="folder" size={18} color={palette.glow} />
                 <View style={styles.folderMeta}>
                   <Text numberOfLines={1} style={styles.folderName}>
                     {folder.name}
@@ -103,7 +105,11 @@ export function SettingsScreen() {
         <Pressable
           onPress={() => void addFolderAndScan()}
           disabled={isScanning}
-          style={[styles.primaryBtn, { backgroundColor: accent.primary }]}
+          style={({ pressed }) => [
+            styles.primaryBtn,
+            { backgroundColor: palette.primary },
+            pressed && styles.pressed
+          ]}
         >
           {isScanning ? (
             <ActivityIndicator color="#FFFFFF" size="small" />
@@ -121,9 +127,9 @@ export function SettingsScreen() {
           <Pressable
             onPress={() => void rescanAllFolders()}
             disabled={isScanning}
-            style={styles.secondaryBtn}
+            style={({ pressed }) => [styles.secondaryBtn, pressed && styles.pressed]}
           >
-            <Ionicons name="refresh" size={17} color={accent.glow} />
+            <Ionicons name="refresh" size={17} color={palette.glow} />
             <Text style={styles.secondaryBtnText}>Rescan All Folders</Text>
           </Pressable>
         )}
@@ -136,7 +142,7 @@ export function SettingsScreen() {
           <Switch
             value={skipShortClips}
             onValueChange={setSkipShortClips}
-            trackColor={{ false: '#2A2F42', true: accent.primary }}
+            trackColor={{ false: '#2A2F42', true: palette.primary }}
             thumbColor="#FFFFFF"
           />
         </View>
@@ -157,8 +163,8 @@ export function SettingsScreen() {
             style={[
               styles.updateStatusBox,
               updateState.status === 'available' && {
-                borderColor: accent.border,
-                backgroundColor: accent.softBg
+                borderColor: palette.border,
+                backgroundColor: palette.softBg
               }
             ]}
           >
@@ -169,12 +175,12 @@ export function SettingsScreen() {
         <Pressable
           onPress={() => void checkForUpdates()}
           disabled={updateState.status === 'checking'}
-          style={styles.secondaryBtn}
+          style={({ pressed }) => [styles.secondaryBtn, pressed && styles.pressed]}
         >
           {updateState.status === 'checking' ? (
-            <ActivityIndicator color={accent.glow} size="small" />
+            <ActivityIndicator color={palette.glow} size="small" />
           ) : (
-            <Ionicons name="cloud-download-outline" size={17} color={accent.glow} />
+            <Ionicons name="cloud-download-outline" size={17} color={palette.glow} />
           )}
           <Text style={styles.secondaryBtnText}>
             {updateState.status === 'checking' ? 'Checking GitHub...' : 'Check for Updates'}
@@ -184,7 +190,11 @@ export function SettingsScreen() {
         {(updateState.status === 'available' || updateState.status === 'private-repo') && (
           <Pressable
             onPress={() => void Linking.openURL(updateState.downloadUrl || updateState.releaseUrl)}
-            style={[styles.primaryBtn, { backgroundColor: accent.primary }]}
+            style={({ pressed }) => [
+              styles.primaryBtn,
+              { backgroundColor: palette.primary },
+              pressed && styles.pressed
+            ]}
           >
             <Ionicons name="open-outline" size={17} color="#FFFFFF" />
             <Text style={styles.primaryBtnText}>
@@ -203,7 +213,7 @@ export function SettingsScreen() {
           <Switch
             value={autoCheckUpdates}
             onValueChange={setAutoCheckUpdates}
-            trackColor={{ false: '#2A2F42', true: accent.primary }}
+            trackColor={{ false: '#2A2F42', true: palette.primary }}
             thumbColor="#FFFFFF"
           />
         </View>
@@ -237,7 +247,11 @@ export function SettingsScreen() {
                 setGithubToken(tokenDraft)
                 void checkForUpdates()
               }}
-              style={[styles.tokenSaveBtn, { backgroundColor: accent.primary }]}
+              style={({ pressed }) => [
+                styles.tokenSaveBtn,
+                { backgroundColor: palette.primary },
+                pressed && styles.pressed
+              ]}
             >
               <Text style={styles.tokenSaveText}>Save</Text>
             </Pressable>
@@ -247,8 +261,42 @@ export function SettingsScreen() {
 
       {/* Appearance */}
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>Accent Theme</Text>
-        <Text style={styles.cardDesc}>Choose the glow color for active playback and controls.</Text>
+        <View style={styles.updateHeader}>
+          <Text style={styles.cardTitle}>Accent Theme</Text>
+          {palette.isDynamic && (
+            <View
+              style={[
+                styles.dynamicBadge,
+                { backgroundColor: palette.softBg, borderColor: palette.border }
+              ]}
+            >
+              <Ionicons name="color-palette" size={12} color={palette.glow} />
+              <Text style={[styles.dynamicBadgeText, { color: palette.glow }]}>
+                Artwork Active
+              </Text>
+            </View>
+          )}
+        </View>
+
+        <View style={[styles.switchRow, styles.topSwitchRow]}>
+          <View style={styles.switchLabelWrap}>
+            <Text style={styles.switchLabel}>Adaptive Artwork Colors</Text>
+            <Text style={styles.switchSub}>Match Album Art Colors for ambient glow & accents</Text>
+          </View>
+          <Switch
+            value={dynamicThemeEnabled}
+            onValueChange={setDynamicThemeEnabled}
+            trackColor={{ false: '#2A2F42', true: palette.primary }}
+            thumbColor="#FFFFFF"
+          />
+        </View>
+
+        <Text style={styles.cardDesc}>
+          {dynamicThemeEnabled
+            ? 'Base & fallback preset when a track has no album cover art.'
+            : 'Choose the glow color for active playback and controls.'}
+        </Text>
+
         <View style={styles.swatches}>
           {PRESET_LIST.map((preset) => {
             const active = preset.id === accentPreset
@@ -256,12 +304,13 @@ export function SettingsScreen() {
               <Pressable
                 key={preset.id}
                 onPress={() => setAccentPreset(preset.id as AccentPresetId)}
-                style={[
+                style={({ pressed }) => [
                   styles.swatchChip,
                   active && {
                     borderColor: preset.glow,
                     backgroundColor: preset.softBg
-                  }
+                  },
+                  pressed && styles.pressed
                 ]}
               >
                 <View style={[styles.swatchDot, { backgroundColor: preset.primary }]} />
@@ -287,7 +336,7 @@ export function SettingsScreen() {
             <Text style={styles.statLbl}>Liked</Text>
           </View>
           <View style={styles.statBox}>
-            <Text style={[styles.statVal, { color: accent.glow }]}>{playlists.length}</Text>
+            <Text style={[styles.statVal, { color: palette.glow }]}>{playlists.length}</Text>
             <Text style={styles.statLbl}>Playlists</Text>
           </View>
         </View>
@@ -320,7 +369,8 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     borderWidth: 1,
     borderColor: THEME.border,
-    backgroundColor: THEME.card,
+    borderTopColor: THEME.glassHighlight,
+    backgroundColor: THEME.glass,
     padding: 16,
     gap: 10
   },
@@ -334,6 +384,9 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     lineHeight: 18
   },
+  pressed: {
+    opacity: 0.78
+  },
   folderList: {
     gap: 8
   },
@@ -342,10 +395,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     padding: 10,
-    borderRadius: 12,
+    borderRadius: 13,
     borderWidth: 1,
     borderColor: THEME.border,
-    backgroundColor: 'rgba(255,255,255,0.03)'
+    borderTopColor: THEME.glassHighlight,
+    backgroundColor: THEME.glassPanel
   },
   folderMeta: {
     flex: 1,
@@ -364,7 +418,8 @@ const styles = StyleSheet.create({
   updateHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between'
+    justifyContent: 'space-between',
+    gap: 8
   },
   versionPill: {
     color: THEME.textMuted,
@@ -373,14 +428,29 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 8,
-    backgroundColor: 'rgba(255,255,255,0.06)'
+    borderWidth: 1,
+    borderColor: THEME.border,
+    backgroundColor: THEME.glassPanel
+  },
+  dynamicBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1
+  },
+  dynamicBadgeText: {
+    fontSize: 11,
+    fontWeight: '700'
   },
   updateStatusBox: {
     padding: 10,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: THEME.border,
-    backgroundColor: 'rgba(255,255,255,0.03)'
+    backgroundColor: THEME.glassPanel
   },
   updateStatusText: {
     color: THEME.text,
@@ -404,7 +474,8 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     borderColor: THEME.border,
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderTopColor: THEME.glassHighlight,
+    backgroundColor: THEME.glassPanel,
     color: THEME.text,
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -442,7 +513,8 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     borderWidth: 1,
     borderColor: THEME.border,
-    backgroundColor: 'rgba(255,255,255,0.03)'
+    borderTopColor: THEME.glassHighlight,
+    backgroundColor: THEME.glassPanel
   },
   secondaryBtnText: {
     color: THEME.text,
@@ -454,9 +526,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-    paddingTop: 6,
+    paddingTop: 8,
     borderTopWidth: 1,
     borderTopColor: 'rgba(255,255,255,0.06)'
+  },
+  topSwitchRow: {
+    borderTopWidth: 0,
+    paddingTop: 2,
+    paddingBottom: 4
   },
   switchLabelWrap: {
     flex: 1
@@ -485,7 +562,8 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     borderColor: THEME.border,
-    backgroundColor: 'rgba(255,255,255,0.03)'
+    borderTopColor: THEME.glassHighlight,
+    backgroundColor: THEME.glassPanel
   },
   swatchDot: {
     width: 12,
@@ -505,13 +583,17 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 12,
     borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.035)',
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderTopColor: THEME.glassHighlight,
+    backgroundColor: THEME.glassPanel,
     alignItems: 'center'
   },
   statVal: {
     color: THEME.text,
     fontSize: 20,
-    fontWeight: '800'
+    fontWeight: '800',
+    fontVariant: ['tabular-nums']
   },
   statLbl: {
     color: THEME.textMuted,

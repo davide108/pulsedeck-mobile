@@ -1,7 +1,13 @@
 import { Ionicons } from '@expo/vector-icons'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { presetToResolvedPalette } from '../shared/artworkPalette'
 import { formatDuration } from '../shared/format'
-import { ACCENT_PRESETS, type AccentPresetId, type MobileTrack } from '../shared/types'
+import {
+  ACCENT_PRESETS,
+  type AccentPresetId,
+  type MobileTrack,
+  type ResolvedThemePalette
+} from '../shared/types'
 import { THEME } from '../theme/colors'
 import { ArtworkThumb } from './ArtworkThumb'
 
@@ -10,6 +16,7 @@ interface TrackRowProps {
   isActive: boolean
   isPlaying: boolean
   accentPreset: AccentPresetId
+  palette?: ResolvedThemePalette
   onPress: () => void
   onToggleLike: () => void
   onMorePress: () => void
@@ -20,11 +27,12 @@ export function TrackRow({
   isActive,
   isPlaying,
   accentPreset,
+  palette,
   onPress,
   onToggleLike,
   onMorePress
 }: TrackRowProps) {
-  const accent = ACCENT_PRESETS[accentPreset]
+  const activePalette = palette ?? presetToResolvedPalette(ACCENT_PRESETS[accentPreset])
 
   return (
     <Pressable
@@ -32,8 +40,9 @@ export function TrackRow({
       style={({ pressed }) => [
         styles.row,
         isActive && {
-          backgroundColor: accent.softBg,
-          borderColor: accent.border
+          backgroundColor: activePalette.softBg,
+          borderColor: activePalette.border,
+          borderTopColor: THEME.glassHighlight
         },
         pressed && styles.pressed
       ]}
@@ -43,7 +52,7 @@ export function TrackRow({
           artworkUri={track.artworkUri}
           seed={`${track.artist}:${track.title}`}
           size={46}
-          radius={10}
+          radius={11}
         />
         <View style={styles.meta}>
           <View style={styles.titleRow}>
@@ -51,13 +60,13 @@ export function TrackRow({
               <Ionicons
                 name={isPlaying ? 'volume-high' : 'pause'}
                 size={13}
-                color={accent.glow}
+                color={activePalette.glow}
                 style={styles.playingIcon}
               />
             )}
             <Text
               numberOfLines={1}
-              style={[styles.title, isActive && { color: accent.glow }]}
+              style={[styles.title, isActive && { color: activePalette.glow }]}
             >
               {track.title}
             </Text>
@@ -109,11 +118,12 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     paddingHorizontal: 12,
     marginHorizontal: 12,
-    marginVertical: 3,
-    borderRadius: 14,
+    marginVertical: 3.5,
+    borderRadius: 15,
     borderWidth: 1,
-    borderColor: 'transparent',
-    backgroundColor: 'rgba(255,255,255,0.025)'
+    borderColor: 'rgba(255, 255, 255, 0.065)',
+    borderTopColor: 'rgba(255, 255, 255, 0.11)',
+    backgroundColor: THEME.glassPanel
   },
   pressed: {
     opacity: 0.72
@@ -144,7 +154,8 @@ const styles = StyleSheet.create({
   subtitle: {
     color: THEME.textMuted,
     fontSize: 12,
-    marginTop: 2
+    marginTop: 2,
+    fontVariant: ['tabular-nums']
   },
   actions: {
     flexDirection: 'row',

@@ -19,6 +19,16 @@ export interface AccentPalette {
   border: string
 }
 
+export interface ResolvedThemePalette {
+  primary: string
+  glow: string
+  softBg: string
+  border: string
+  ambientTop: string
+  ambientBottom: string
+  isDynamic: boolean
+}
+
 export const ACCENT_PRESETS: Record<AccentPresetId, AccentPalette> = {
   indigo: {
     id: 'indigo',
@@ -81,6 +91,15 @@ export interface MobileTrack {
   title: string
   artist: string
   album: string
+  albumArtist: string | null
+  genre: string | null
+  year: number | null
+  trackNumber: number | null
+  codec: string | null
+  bitrate: number | null
+  sampleRate: number | null
+  channels: number | null
+  fileSize: number | null
   duration: number
   artworkUri: string | null
   addedAt: number
@@ -120,6 +139,15 @@ export interface TrackSeedInput {
   title: string
   artist: string
   album: string
+  albumArtist: string | null
+  genre: string | null
+  year: number | null
+  trackNumber: number | null
+  codec: string | null
+  bitrate: number | null
+  sampleRate: number | null
+  channels: number | null
+  fileSize: number | null
   duration: number
   artworkUri: string | null
   addedAt: number
