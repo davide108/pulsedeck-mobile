@@ -1,0 +1,395 @@
+import { Ionicons } from '@expo/vector-icons'
+import { useMemo } from 'react'
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
+import { ArtworkThumb } from '../components/ArtworkThumb'
+import { TrackRow } from '../components/TrackRow'
+import {
+  normalizeArtistKey,
+  parseArtistList,
+  pickPreferredArtistDisplayName
+} from '../shared/artists'
+import { buildShuffleOrder } from '../shared/playbackOrder'
+import { ACCENT_PRESETS, type MobileTrack } from '../shared/types'
+import { useLibraryStore } from '../store/useLibraryStore'
+import { usePlayerStore } from '../store/usePlayerStore'
+import { THEME } from '../theme/colors'
+
+interface GroupItem {
+  key: string
+  name: string
+  tracks: MobileTrack[]
+  artworkUri: string | null
+}
+
+export function BrowseScreen() {
+  const tracks = useLibraryStore((s) => s.tracks)
+  const subTab = useLibraryStore((s) => s.browseSubTab)
+  const selectedArtist = useLibraryStore((s) => s.selectedArtist)
+  const selectedAlbum = useLibraryStore((s) => s.selectedAlbum)
+  const setBrowseSubTab = useLibraryStore((s) => s.setBrowseSubTab)
+  const selectArtist = useLibraryStore((s) => s.selectArtist)
+  const selectAlbum = useLibraryStore((s) => s.selectAlbum)
+  const toggleTrackLike = useLibraryStore((s) => s.toggleTrackLike)
+  const setActionTrack = useLibraryStore((s) => s.setActionTrack)
+
+  const activeTrackId = usePlayerStore((s) => s.activeTrack?.id ?? null)
+  const isPlaying = usePlayerStore((s) => s.isPlaying)
+  const accentPreset = usePlayerStore((s) => s.accentPreset)
+  const playTrack = usePlayerStore((s) => s.playTrack)
+  const accent = ACCENT_PRESETS[accentPreset]
+
+  const artistGroups = useMemo<GroupItem[]>(() => {
+    const map = new Map<string, GroupItem>()
+    for (const track of tracks) {
+      const names = parseArtistList(track.artist)
+      for (const name of names) {
+        const key = normalizeArtistKey(name)
+        const existing = map.get(key)
+        if (!existing) {
+          map.set(key, {
+            key,
+            name,
+            tracks: [track],
+            artworkUri: track.artworkUri
+          })
+        } else {
+          existing.name = pickPreferredArtistDisplayName(existing.name, name)
+          existing.tracks.push(track)
+          if (!existing.artworkUri && track.artworkUri) {
+            existing.artworkUri = track.artworkUri
+          }
+        }
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name))
+  }, [tracks])
+
+  const albumGroups = useMemo<GroupItem[]>(() => {
+    const map = new Map<string, GroupItem>()
+    for (const track of tracks) {
+      const albumName = track.album.trim() || 'Local Library'
+      const key = albumName.toLocaleLowerCase()
+      const existing = map.get(key)
+      if (!existing) {
+        map.set(key, {
+          key,
+          name: albumName,
+          tracks: [track],
+          artworkUri: track.artworkUri
+        })
+      } else {
+        existing.tracks.push(track)
+        if (!existing.artworkUri && track.artworkUri) {
+          existing.artworkUri = track.artworkUri
+        }
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name))
+  }, [tracks])
+
+  const activeSelection =
+    subTab === 'artists' && selectedArtist
+      ? artistGroups.find(
+          (g) => normalizeArtistKey(g.name) === normalizeArtistKey(selectedArtist)
+        ) ?? null
+      : subTab === 'albums' && selectedAlbum
+        ? albumGroups.find(
+            (g) => g.key === selectedAlbum.trim().toLocaleLowerCase()
+          ) ?? null
+        : null
+
+  if (activeSelection) {
+    const groupTracks = activeSelection.tracks
+    return (
+      <View style={styles.root}>
+        <View style={styles.drillHeader}>
+          <Pressable
+            onPress={() => (subTab === 'artists' ? selectArtist(null) : selectAlbum(null))}
+            hitSlop={8}
+            style={styles.backBtn}
+          >
+            <Ionicons name="chevron-back" size={20} color={THEME.text} />
+            <Text style={styles.backLabel}>
+              {subTab === 'artists' ? 'Artists' : 'Albums'}
+            </Text>
+          </Pressable>
+
+          <View style={styles.headerActions}>
+            <Pressable
+              onPress={() => {
+                if (groupTracks.length === 0) return
+                if (usePlayerStore.getState().shuffle) usePlayerStore.getState().toggleShuffle()
+                void playTrack(groupTracks[0], groupTracks)
+              }}
+              style={[styles.pillBtn, { backgroundColor: accent.primary }]}
+            >
+              <Ionicons name="play" size={14} color="#FFFFFF" />
+              <Text style={styles.pillBtnText}>Play</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                if (groupTracks.length === 0) return
+                const order = buildShuffleOrder(groupTracks)
+                const first = groupTracks.find((t) => t.id === order[0]) ?? groupTracks[0]
+                if (!usePlayerStore.getState().shuffle) usePlayerStore.getState().toggleShuffle()
+                void playTrack(first, groupTracks)
+              }}
+              style={styles.pillBtnSecondary}
+            >
+              <Ionicons name="shuffle" size={14} color={accent.glow} />
+            </Pressable>
+          </View>
+        </View>
+
+        <View style={styles.groupBanner}>
+          <ArtworkThumb
+            artworkUri={activeSelection.artworkUri}
+            seed={activeSelection.name}
+            size={54}
+            radius={14}
+          />
+          <View style={styles.groupBannerText}>
+            <Text numberOfLines={1} style={styles.groupTitle}>
+              {activeSelection.name}
+            </Text>
+            <Text style={styles.groupSub}>
+              {groupTracks.length} track{groupTracks.length === 1 ? '' : 's'}
+            </Text>
+          </View>
+        </View>
+
+        <FlatList
+          data={groupTracks}
+          keyExtractor={(item) => String(item.id)}
+          renderItem={({ item }) => (
+            <TrackRow
+              track={item}
+              isActive={item.id === activeTrackId}
+              isPlaying={item.id === activeTrackId && isPlaying}
+              accentPreset={accentPreset}
+              onPress={() => void playTrack(item, groupTracks)}
+              onToggleLike={() => void toggleTrackLike(item.id)}
+              onMorePress={() => setActionTrack(item)}
+            />
+          )}
+          contentContainerStyle={styles.listContent}
+        />
+      </View>
+    )
+  }
+
+  const listData = subTab === 'artists' ? artistGroups : albumGroups
+
+  return (
+    <View style={styles.root}>
+      <View style={styles.header}>
+        <Text style={styles.screenTitle}>Browse</Text>
+        <View style={styles.segmented}>
+          <Pressable
+            onPress={() => setBrowseSubTab('artists')}
+            style={[
+              styles.segBtn,
+              subTab === 'artists' && { backgroundColor: accent.softBg }
+            ]}
+          >
+            <Text style={[styles.segText, subTab === 'artists' && { color: accent.glow }]}>
+              Artists ({artistGroups.length})
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => setBrowseSubTab('albums')}
+            style={[
+              styles.segBtn,
+              subTab === 'albums' && { backgroundColor: accent.softBg }
+            ]}
+          >
+            <Text style={[styles.segText, subTab === 'albums' && { color: accent.glow }]}>
+              Albums ({albumGroups.length})
+            </Text>
+          </Pressable>
+        </View>
+      </View>
+
+      <FlatList
+        data={listData}
+        keyExtractor={(item) => item.key}
+        renderItem={({ item }) => (
+          <Pressable
+            onPress={() =>
+              subTab === 'artists' ? selectArtist(item.name) : selectAlbum(item.name)
+            }
+            style={({ pressed }) => [styles.groupRow, pressed && styles.pressed]}
+          >
+            <ArtworkThumb
+              artworkUri={item.artworkUri}
+              seed={item.name}
+              size={48}
+              radius={subTab === 'artists' ? 24 : 12}
+            />
+            <View style={styles.groupMeta}>
+              <Text numberOfLines={1} style={styles.groupName}>
+                {item.name}
+              </Text>
+              <Text style={styles.groupCount}>
+                {item.tracks.length} track{item.tracks.length === 1 ? '' : 's'}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={THEME.textDim} />
+          </Pressable>
+        )}
+        contentContainerStyle={styles.listContent}
+        ListEmptyComponent={
+          <View style={styles.empty}>
+            <Text style={styles.emptyText}>Scan your music in Library or Settings first.</Text>
+          </View>
+        }
+      />
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1
+  },
+  header: {
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 12,
+    gap: 10
+  },
+  screenTitle: {
+    color: THEME.text,
+    fontSize: 24,
+    fontWeight: '800'
+  },
+  segmented: {
+    flexDirection: 'row',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    backgroundColor: THEME.card,
+    padding: 3
+  },
+  segBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    alignItems: 'center',
+    borderRadius: 11
+  },
+  segText: {
+    color: THEME.textMuted,
+    fontSize: 13,
+    fontWeight: '700'
+  },
+  groupRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginHorizontal: 12,
+    marginVertical: 3,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.025)'
+  },
+  pressed: {
+    opacity: 0.75
+  },
+  groupMeta: {
+    flex: 1,
+    minWidth: 0
+  },
+  groupName: {
+    color: THEME.text,
+    fontSize: 14.5,
+    fontWeight: '600'
+  },
+  groupCount: {
+    color: THEME.textMuted,
+    fontSize: 12,
+    marginTop: 2
+  },
+  drillHeader: {
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    paddingBottom: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between'
+  },
+  backBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4
+  },
+  backLabel: {
+    color: THEME.text,
+    fontSize: 14,
+    fontWeight: '600'
+  },
+  headerActions: {
+    flexDirection: 'row',
+    gap: 8
+  },
+  pillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 999
+  },
+  pillBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '700'
+  },
+  pillBtnSecondary: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    backgroundColor: THEME.card,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  groupBanner: {
+    marginHorizontal: 14,
+    marginBottom: 8,
+    padding: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    backgroundColor: THEME.card,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12
+  },
+  groupBannerText: {
+    flex: 1,
+    minWidth: 0
+  },
+  groupTitle: {
+    color: THEME.text,
+    fontSize: 18,
+    fontWeight: '700'
+  },
+  groupSub: {
+    color: THEME.textMuted,
+    fontSize: 12.5,
+    marginTop: 2
+  },
+  listContent: {
+    paddingBottom: 20
+  },
+  empty: {
+    paddingVertical: 60,
+    alignItems: 'center'
+  },
+  emptyText: {
+    color: THEME.textMuted,
+    fontSize: 13.5
+  }
+})

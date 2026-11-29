@@ -1,0 +1,382 @@
+import { Ionicons } from '@expo/vector-icons'
+import { useState } from 'react'
+import {
+  Alert,
+  FlatList,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View
+} from 'react-native'
+import { TrackRow } from '../components/TrackRow'
+import { buildShuffleOrder } from '../shared/playbackOrder'
+import { ACCENT_PRESETS } from '../shared/types'
+import { useLibraryStore } from '../store/useLibraryStore'
+import { usePlayerStore } from '../store/usePlayerStore'
+import { THEME } from '../theme/colors'
+
+export function PlaylistsScreen() {
+  const playlists = useLibraryStore((s) => s.playlists)
+  const selectedPlaylistId = useLibraryStore((s) => s.selectedPlaylistId)
+  const playlistTracks = useLibraryStore((s) => s.playlistTracks)
+  const selectPlaylist = useLibraryStore((s) => s.selectPlaylist)
+  const createPlaylist = useLibraryStore((s) => s.createPlaylist)
+  const deletePlaylist = useLibraryStore((s) => s.deletePlaylist)
+  const removeTrackFromPlaylist = useLibraryStore((s) => s.removeTrackFromPlaylist)
+  const toggleTrackLike = useLibraryStore((s) => s.toggleTrackLike)
+  const setActionTrack = useLibraryStore((s) => s.setActionTrack)
+
+  const activeTrackId = usePlayerStore((s) => s.activeTrack?.id ?? null)
+  const isPlaying = usePlayerStore((s) => s.isPlaying)
+  const accentPreset = usePlayerStore((s) => s.accentPreset)
+  const playTrack = usePlayerStore((s) => s.playTrack)
+  const accent = ACCENT_PRESETS[accentPreset]
+
+  const [newName, setNewName] = useState('')
+
+  const selectedPlaylist = playlists.find((p) => p.id === selectedPlaylistId) ?? null
+
+  const handleCreate = async () => {
+    const clean = newName.trim()
+    if (!clean) return
+    await createPlaylist(clean)
+    setNewName('')
+  }
+
+  const confirmDelete = (playlistId: number, name: string) => {
+    Alert.alert(
+      'Delete Playlist',
+      `Remove "${name}"? Your audio files stay untouched.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => void deletePlaylist(playlistId)
+        }
+      ]
+    )
+  }
+
+  if (selectedPlaylist) {
+    return (
+      <View style={styles.root}>
+        <View style={styles.drillHeader}>
+          <Pressable onPress={() => void selectPlaylist(null)} style={styles.backBtn}>
+            <Ionicons name="chevron-back" size={20} color={THEME.text} />
+            <Text style={styles.backLabel}>Playlists</Text>
+          </Pressable>
+
+          <View style={styles.headerActions}>
+            {playlistTracks.length > 0 && (
+              <>
+                <Pressable
+                  onPress={() => {
+                    if (usePlayerStore.getState().shuffle) usePlayerStore.getState().toggleShuffle()
+                    void playTrack(playlistTracks[0], playlistTracks)
+                  }}
+                  style={[styles.pillBtn, { backgroundColor: accent.primary }]}
+                >
+                  <Ionicons name="play" size={14} color="#FFFFFF" />
+                  <Text style={styles.pillBtnText}>Play</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    const order = buildShuffleOrder(playlistTracks)
+                    const first = playlistTracks.find((t) => t.id === order[0]) ?? playlistTracks[0]
+                    if (!usePlayerStore.getState().shuffle) usePlayerStore.getState().toggleShuffle()
+                    void playTrack(first, playlistTracks)
+                  }}
+                  style={styles.pillBtnSecondary}
+                >
+                  <Ionicons name="shuffle" size={14} color={accent.glow} />
+                </Pressable>
+              </>
+            )}
+            <Pressable
+              onPress={() => confirmDelete(selectedPlaylist.id, selectedPlaylist.name)}
+              style={styles.pillBtnSecondary}
+            >
+              <Ionicons name="trash-outline" size={15} color={THEME.danger} />
+            </Pressable>
+          </View>
+        </View>
+
+        <View style={styles.playlistBanner}>
+          <Text style={styles.playlistTitle}>{selectedPlaylist.name}</Text>
+          <Text style={styles.playlistSub}>
+            {playlistTracks.length} track{playlistTracks.length === 1 ? '' : 's'}
+          </Text>
+        </View>
+
+        <FlatList
+          data={playlistTracks}
+          keyExtractor={(item) => String(item.id)}
+          renderItem={({ item }) => (
+            <View>
+              <TrackRow
+                track={item}
+                isActive={item.id === activeTrackId}
+                isPlaying={item.id === activeTrackId && isPlaying}
+                accentPreset={accentPreset}
+                onPress={() => void playTrack(item, playlistTracks)}
+                onToggleLike={() => void toggleTrackLike(item.id)}
+                onMorePress={() => setActionTrack(item)}
+              />
+              <Pressable
+                onPress={() => void removeTrackFromPlaylist(selectedPlaylist.id, item.id)}
+                style={styles.removeChip}
+              >
+                <Text style={styles.removeChipText}>Remove from playlist</Text>
+              </Pressable>
+            </View>
+          )}
+          contentContainerStyle={styles.listContent}
+          ListEmptyComponent={
+            <View style={styles.empty}>
+              <Text style={styles.emptyBody}>
+                Tap ••• on any track in Library or Liked Songs to add it here.
+              </Text>
+            </View>
+          }
+        />
+      </View>
+    )
+  }
+
+  return (
+    <View style={styles.root}>
+      <View style={styles.header}>
+        <Text style={styles.screenTitle}>Playlists</Text>
+        <Text style={styles.screenSub}>{playlists.length} saved</Text>
+      </View>
+
+      <View style={styles.createRow}>
+        <TextInput
+          value={newName}
+          onChangeText={setNewName}
+          placeholder="Create a new playlist..."
+          placeholderTextColor={THEME.textDim}
+          style={styles.input}
+          onSubmitEditing={() => void handleCreate()}
+        />
+        <Pressable
+          onPress={() => void handleCreate()}
+          style={[styles.createBtn, { backgroundColor: accent.primary }]}
+        >
+          <Ionicons name="add" size={20} color="#FFFFFF" />
+        </Pressable>
+      </View>
+
+      <FlatList
+        data={playlists}
+        keyExtractor={(item) => String(item.id)}
+        renderItem={({ item }) => (
+          <Pressable
+            onPress={() => void selectPlaylist(item.id)}
+            style={({ pressed }) => [styles.playlistRow, pressed && styles.pressed]}
+          >
+            <View
+              style={[
+                styles.playlistIcon,
+                { backgroundColor: accent.softBg, borderColor: accent.border }
+              ]}
+            >
+              <Ionicons name="musical-notes" size={20} color={accent.glow} />
+            </View>
+            <View style={styles.playlistMeta}>
+              <Text numberOfLines={1} style={styles.playlistName}>
+                {item.name}
+              </Text>
+              <Text style={styles.playlistCount}>
+                {item.trackCount} track{item.trackCount === 1 ? '' : 's'}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={THEME.textDim} />
+          </Pressable>
+        )}
+        contentContainerStyle={styles.listContent}
+        ListEmptyComponent={
+          <View style={styles.empty}>
+            <Ionicons name="list-outline" size={40} color={THEME.textDim} />
+            <Text style={styles.emptyTitle}>No playlists yet</Text>
+            <Text style={styles.emptyBody}>Create one above to group your favorite tracks.</Text>
+          </View>
+        }
+      />
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1
+  },
+  header: {
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 10
+  },
+  screenTitle: {
+    color: THEME.text,
+    fontSize: 24,
+    fontWeight: '800'
+  },
+  screenSub: {
+    color: THEME.textMuted,
+    fontSize: 12.5,
+    marginTop: 2
+  },
+  createRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginHorizontal: 14,
+    marginBottom: 12
+  },
+  input: {
+    flex: 1,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    backgroundColor: THEME.card,
+    color: THEME.text,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 13.5
+  },
+  createBtn: {
+    width: 44,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  playlistRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginHorizontal: 12,
+    marginVertical: 4,
+    padding: 10,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.03)'
+  },
+  pressed: {
+    opacity: 0.75
+  },
+  playlistIcon: {
+    width: 46,
+    height: 46,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  playlistMeta: {
+    flex: 1,
+    minWidth: 0
+  },
+  playlistName: {
+    color: THEME.text,
+    fontSize: 15,
+    fontWeight: '600'
+  },
+  playlistCount: {
+    color: THEME.textMuted,
+    fontSize: 12,
+    marginTop: 2
+  },
+  drillHeader: {
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    paddingBottom: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between'
+  },
+  backBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4
+  },
+  backLabel: {
+    color: THEME.text,
+    fontSize: 14,
+    fontWeight: '600'
+  },
+  headerActions: {
+    flexDirection: 'row',
+    gap: 8
+  },
+  pillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 999
+  },
+  pillBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '700'
+  },
+  pillBtnSecondary: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    backgroundColor: THEME.card,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  playlistBanner: {
+    marginHorizontal: 14,
+    marginBottom: 8,
+    padding: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    backgroundColor: THEME.card
+  },
+  playlistTitle: {
+    color: THEME.text,
+    fontSize: 20,
+    fontWeight: '800'
+  },
+  playlistSub: {
+    color: THEME.textMuted,
+    fontSize: 12.5,
+    marginTop: 2
+  },
+  removeChip: {
+    alignSelf: 'flex-end',
+    marginRight: 18,
+    marginBottom: 6
+  },
+  removeChipText: {
+    color: THEME.textDim,
+    fontSize: 11.5
+  },
+  listContent: {
+    paddingBottom: 20
+  },
+  empty: {
+    paddingVertical: 60,
+    paddingHorizontal: 28,
+    alignItems: 'center',
+    gap: 8
+  },
+  emptyTitle: {
+    color: THEME.text,
+    fontSize: 17,
+    fontWeight: '700'
+  },
+  emptyBody: {
+    color: THEME.textMuted,
+    fontSize: 13.5,
+    textAlign: 'center',
+    lineHeight: 20
+  }
+})
