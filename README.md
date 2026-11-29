@@ -1,3 +1,5 @@
+![PulseDeck](docs/banner.jpg)
+
 # PulseDeck Mobile
 
 A sleek, dark-first music player for **Android** — the lightweight mobile companion to [**PulseDeck**](https://github.com/davide108/pulsedeck) for desktop.
