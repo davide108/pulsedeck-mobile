@@ -317,12 +317,12 @@ describe('binary audio metadata & duration parser', () => {
 })
 
 describe('semver comparison for GitHub updates', () => {
-  it('exposes current APP_VERSION 0.1.3 and compares semantic versions accurately', () => {
-    expect(APP_VERSION).toBe('0.1.3')
-    expect(compareSemver('v0.1.3', '0.1.2')).toBe(1)
+  it('exposes current APP_VERSION 0.1.4 and compares semantic versions accurately', () => {
+    expect(APP_VERSION).toBe('0.1.4')
+    expect(compareSemver('v0.1.4', '0.1.3')).toBe(1)
     expect(compareSemver('0.2.0', 'v0.1.9')).toBe(1)
     expect(compareSemver('1.0.0', '0.9.9')).toBe(1)
-    expect(compareSemver('v0.1.3', '0.1.3')).toBe(0)
-    expect(compareSemver('0.1.2', '0.1.3')).toBe(-1)
+    expect(compareSemver('v0.1.4', '0.1.4')).toBe(0)
+    expect(compareSemver('0.1.3', '0.1.4')).toBe(-1)
   })
 })
