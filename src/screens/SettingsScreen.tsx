@@ -1,13 +1,18 @@
 import { Ionicons } from '@expo/vector-icons'
+import { useState } from 'react'
 import {
   ActivityIndicator,
+  Alert,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
   Switch,
   Text,
+  TextInput,
   View
 } from 'react-native'
+import { APP_VERSION } from '../shared/semver'
 import { ACCENT_PRESETS, type AccentPresetId } from '../shared/types'
 import { useLibraryStore } from '../store/useLibraryStore'
 import { usePlayerStore } from '../store/usePlayerStore'
@@ -16,62 +21,112 @@ import { THEME } from '../theme/colors'
 const PRESET_LIST = Object.values(ACCENT_PRESETS)
 
 export function SettingsScreen() {
+  const folders = useLibraryStore((s) => s.folders)
   const tracks = useLibraryStore((s) => s.tracks)
   const playlists = useLibraryStore((s) => s.playlists)
   const skipShortClips = useLibraryStore((s) => s.skipShortClips)
   const isScanning = useLibraryStore((s) => s.isScanning)
+  const scanFolderName = useLibraryStore((s) => s.scanFolderName)
   const scannedCount = useLibraryStore((s) => s.scannedCount)
-  const permissionDenied = useLibraryStore((s) => s.permissionDenied)
   const setSkipShortClips = useLibraryStore((s) => s.setSkipShortClips)
-  const scanDevice = useLibraryStore((s) => s.scanDevice)
-  const importFiles = useLibraryStore((s) => s.importFiles)
+  const addFolderAndScan = useLibraryStore((s) => s.addFolderAndScan)
+  const rescanAllFolders = useLibraryStore((s) => s.rescanAllFolders)
+  const removeMusicFolder = useLibraryStore((s) => s.removeMusicFolder)
 
   const accentPreset = usePlayerStore((s) => s.accentPreset)
   const setAccentPreset = usePlayerStore((s) => s.setAccentPreset)
+  const updateState = usePlayerStore((s) => s.updateState)
+  const autoCheckUpdates = usePlayerStore((s) => s.autoCheckUpdates)
+  const githubToken = usePlayerStore((s) => s.githubToken)
+  const checkForUpdates = usePlayerStore((s) => s.checkForUpdates)
+  const setAutoCheckUpdates = usePlayerStore((s) => s.setAutoCheckUpdates)
+  const setGithubToken = usePlayerStore((s) => s.setGithubToken)
   const accent = ACCENT_PRESETS[accentPreset]
 
+  const [showTokenInput, setShowTokenInput] = useState(false)
+  const [tokenDraft, setTokenDraft] = useState(githubToken)
+
   const likedCount = tracks.filter((t) => t.isLiked).length
+
+  const confirmRemoveFolder = (folderId: number, name: string) => {
+    Alert.alert(
+      'Remove Folder',
+      `Remove "${name}" and its tracks from PulseDeck?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: () => void removeMusicFolder(folderId)
+        }
+      ]
+    )
+  }
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
       <Text style={styles.screenTitle}>Settings</Text>
-      <Text style={styles.screenSub}>PulseDeck Mobile · Lightweight Edition</Text>
+      <Text style={styles.screenSub}>PulseDeck Mobile v{APP_VERSION}</Text>
 
-      {/* Library & Scanner Card */}
+      {/* Music Folders Card */}
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>Music Library</Text>
+        <Text style={styles.cardTitle}>Music Folders</Text>
         <Text style={styles.cardDesc}>
-          Index audio files from your device MediaStore or import tracks directly into app storage.
+          Choose one or more folders on your phone. PulseDeck scans titles, artists, album art, and durations from your files.
         </Text>
 
-        {permissionDenied && (
-          <View style={styles.warningBox}>
-            <Ionicons name="alert-circle-outline" size={18} color="#FBBF24" />
-            <Text style={styles.warningText}>
-              Audio permission was denied. Enable Music & Audio access in Android App Settings, then tap Scan again.
-            </Text>
+        {folders.length > 0 && (
+          <View style={styles.folderList}>
+            {folders.map((folder) => (
+              <View key={folder.id} style={styles.folderRow}>
+                <Ionicons name="folder" size={18} color={accent.glow} />
+                <View style={styles.folderMeta}>
+                  <Text numberOfLines={1} style={styles.folderName}>
+                    {folder.name}
+                  </Text>
+                  <Text numberOfLines={1} style={styles.folderSub}>
+                    {folder.displayPath} · {folder.trackCount} track
+                    {folder.trackCount === 1 ? '' : 's'}
+                  </Text>
+                </View>
+                <Pressable
+                  onPress={() => confirmRemoveFolder(folder.id, folder.name)}
+                  hitSlop={8}
+                >
+                  <Ionicons name="trash-outline" size={17} color={THEME.danger} />
+                </Pressable>
+              </View>
+            ))}
           </View>
         )}
 
         <Pressable
-          onPress={() => void scanDevice()}
+          onPress={() => void addFolderAndScan()}
           disabled={isScanning}
           style={[styles.primaryBtn, { backgroundColor: accent.primary }]}
         >
           {isScanning ? (
             <ActivityIndicator color="#FFFFFF" size="small" />
           ) : (
-            <Ionicons name="scan" size={18} color="#FFFFFF" />
+            <Ionicons name="folder-open" size={18} color="#FFFFFF" />
           )}
           <Text style={styles.primaryBtnText}>
-            {isScanning ? `Scanning Device (${scannedCount})...` : 'Scan Device Music'}
+            {isScanning
+              ? `Scanning ${scanFolderName ?? 'folder'} (${scannedCount})...`
+              : 'Add Music Folder'}
           </Text>
         </Pressable>
 
-        <Pressable onPress={() => void importFiles()} style={styles.secondaryBtn}>
-          <Ionicons name="folder-open-outline" size={17} color={THEME.text} />
-          <Text style={styles.secondaryBtnText}>Import Audio Files</Text>
-        </Pressable>
+        {folders.length > 0 && (
+          <Pressable
+            onPress={() => void rescanAllFolders()}
+            disabled={isScanning}
+            style={styles.secondaryBtn}
+          >
+            <Ionicons name="refresh" size={17} color={accent.glow} />
+            <Text style={styles.secondaryBtnText}>Rescan All Folders</Text>
+          </Pressable>
+        )}
 
         <View style={styles.switchRow}>
           <View style={styles.switchLabelWrap}>
@@ -85,6 +140,109 @@ export function SettingsScreen() {
             thumbColor="#FFFFFF"
           />
         </View>
+      </View>
+
+      {/* Software Updates Card */}
+      <View style={styles.card}>
+        <View style={styles.updateHeader}>
+          <Text style={styles.cardTitle}>App Updates</Text>
+          <Text style={styles.versionPill}>v{APP_VERSION}</Text>
+        </View>
+        <Text style={styles.cardDesc}>
+          Checks GitHub Releases (`davide108/pulsedeck-mobile`) for newer Android APKs.
+        </Text>
+
+        {updateState.message && (
+          <View
+            style={[
+              styles.updateStatusBox,
+              updateState.status === 'available' && {
+                borderColor: accent.border,
+                backgroundColor: accent.softBg
+              }
+            ]}
+          >
+            <Text style={styles.updateStatusText}>{updateState.message}</Text>
+          </View>
+        )}
+
+        <Pressable
+          onPress={() => void checkForUpdates()}
+          disabled={updateState.status === 'checking'}
+          style={styles.secondaryBtn}
+        >
+          {updateState.status === 'checking' ? (
+            <ActivityIndicator color={accent.glow} size="small" />
+          ) : (
+            <Ionicons name="cloud-download-outline" size={17} color={accent.glow} />
+          )}
+          <Text style={styles.secondaryBtnText}>
+            {updateState.status === 'checking' ? 'Checking GitHub...' : 'Check for Updates'}
+          </Text>
+        </Pressable>
+
+        {(updateState.status === 'available' || updateState.status === 'private-repo') && (
+          <Pressable
+            onPress={() => void Linking.openURL(updateState.downloadUrl || updateState.releaseUrl)}
+            style={[styles.primaryBtn, { backgroundColor: accent.primary }]}
+          >
+            <Ionicons name="open-outline" size={17} color="#FFFFFF" />
+            <Text style={styles.primaryBtnText}>
+              {updateState.status === 'available'
+                ? `Download v${updateState.latestVersion}`
+                : 'Open GitHub Releases in Browser'}
+            </Text>
+          </Pressable>
+        )}
+
+        <View style={styles.switchRow}>
+          <View style={styles.switchLabelWrap}>
+            <Text style={styles.switchLabel}>Auto-check on startup</Text>
+            <Text style={styles.switchSub}>Notify when a newer release exists</Text>
+          </View>
+          <Switch
+            value={autoCheckUpdates}
+            onValueChange={setAutoCheckUpdates}
+            trackColor={{ false: '#2A2F42', true: accent.primary }}
+            thumbColor="#FFFFFF"
+          />
+        </View>
+
+        <Pressable
+          onPress={() => {
+            setTokenDraft(githubToken)
+            setShowTokenInput((v) => !v)
+          }}
+          style={styles.tokenToggle}
+        >
+          <Text style={styles.tokenToggleText}>
+            {showTokenInput ? 'Hide GitHub Token' : 'Configure GitHub Token (for private repo)'}
+          </Text>
+        </Pressable>
+
+        {showTokenInput && (
+          <View style={styles.tokenRow}>
+            <TextInput
+              value={tokenDraft}
+              onChangeText={setTokenDraft}
+              placeholder="ghp_... (read-only repo scope)"
+              placeholderTextColor={THEME.textDim}
+              secureTextEntry
+              autoCapitalize="none"
+              autoCorrect={false}
+              style={styles.tokenInput}
+            />
+            <Pressable
+              onPress={() => {
+                setGithubToken(tokenDraft)
+                void checkForUpdates()
+              }}
+              style={[styles.tokenSaveBtn, { backgroundColor: accent.primary }]}
+            >
+              <Text style={styles.tokenSaveText}>Save</Text>
+            </Pressable>
+          </View>
+        )}
       </View>
 
       {/* Appearance */}
@@ -116,7 +274,7 @@ export function SettingsScreen() {
         </View>
       </View>
 
-      {/* Stats & Info */}
+      {/* Stats */}
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Library Overview</Text>
         <View style={styles.statsGrid}>
@@ -133,9 +291,6 @@ export function SettingsScreen() {
             <Text style={styles.statLbl}>Playlists</Text>
           </View>
         </View>
-        <Text style={styles.footerNote}>
-          PulseDeck Mobile v0.1.0 · Local playback, Liked Songs, playlists & LRCLIB synced lyrics.
-        </Text>
       </View>
     </ScrollView>
   )
@@ -179,21 +334,91 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     lineHeight: 18
   },
-  warningBox: {
+  folderList: {
+    gap: 8
+  },
+  folderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
     padding: 10,
     borderRadius: 12,
-    backgroundColor: 'rgba(245, 158, 11, 0.12)',
     borderWidth: 1,
-    borderColor: 'rgba(245, 158, 11, 0.32)'
+    borderColor: THEME.border,
+    backgroundColor: 'rgba(255,255,255,0.03)'
   },
-  warningText: {
+  folderMeta: {
     flex: 1,
-    color: '#FDE68A',
+    minWidth: 0
+  },
+  folderName: {
+    color: THEME.text,
+    fontSize: 13.5,
+    fontWeight: '600'
+  },
+  folderSub: {
+    color: THEME.textMuted,
+    fontSize: 11.5,
+    marginTop: 1
+  },
+  updateHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between'
+  },
+  versionPill: {
+    color: THEME.textMuted,
     fontSize: 12,
-    lineHeight: 17
+    fontWeight: '700',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255,255,255,0.06)'
+  },
+  updateStatusBox: {
+    padding: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    backgroundColor: 'rgba(255,255,255,0.03)'
+  },
+  updateStatusText: {
+    color: THEME.text,
+    fontSize: 12.5,
+    lineHeight: 18
+  },
+  tokenToggle: {
+    paddingTop: 4
+  },
+  tokenToggleText: {
+    color: THEME.textDim,
+    fontSize: 12,
+    textDecorationLine: 'underline'
+  },
+  tokenRow: {
+    flexDirection: 'row',
+    gap: 8
+  },
+  tokenInput: {
+    flex: 1,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    color: THEME.text,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 12.5
+  },
+  tokenSaveBtn: {
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    justifyContent: 'center'
+  },
+  tokenSaveText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '700'
   },
   primaryBtn: {
     flexDirection: 'row',
@@ -292,11 +517,5 @@ const styles = StyleSheet.create({
     color: THEME.textMuted,
     fontSize: 11.5,
     marginTop: 2
-  },
-  footerNote: {
-    color: THEME.textDim,
-    fontSize: 11.5,
-    lineHeight: 16,
-    marginTop: 4
   }
 })

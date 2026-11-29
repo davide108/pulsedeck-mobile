@@ -6,16 +6,23 @@ import {
   deleteTrack,
   getPlaylistTracks,
   getSetting,
+  listFolders,
   listPlaylists,
   listTracks,
+  removeFolder,
   removeTrackFromPlaylist,
   renamePlaylist,
   setSetting,
   toggleTrackLike
 } from '../db/database'
-import { importAudioFilesViaPicker, scanDeviceMusicLibrary } from '../services/libraryScanner'
+import {
+  pickMusicFolder,
+  scanMusicFolders,
+  scanSingleMusicFolder
+} from '../services/libraryScanner'
 import type {
   BrowseSubTab,
+  FolderRecord,
   LibraryTab,
   MobileTrack,
   PlaylistRecord,
@@ -30,6 +37,7 @@ interface LibraryState {
   browseSubTab: BrowseSubTab
   selectedArtist: string | null
   selectedAlbum: string | null
+  folders: FolderRecord[]
   tracks: MobileTrack[]
   playlists: PlaylistRecord[]
   selectedPlaylistId: number | null
@@ -39,8 +47,9 @@ interface LibraryState {
   sortDir: SortDir
   skipShortClips: boolean
   isScanning: boolean
+  scanFolderName: string | null
   scannedCount: number
-  permissionDenied: boolean
+  foldersModalOpen: boolean
   actionTrack: MobileTrack | null
   statusMessage: string | null
 
@@ -53,8 +62,11 @@ interface LibraryState {
   setSearchQuery: (query: string) => void
   setSort: (sortBy: TrackSortBy) => void
   setSkipShortClips: (enabled: boolean) => void
-  scanDevice: () => Promise<void>
-  importFiles: () => Promise<void>
+  setFoldersModalOpen: (open: boolean) => void
+
+  addFolderAndScan: () => Promise<void>
+  rescanAllFolders: () => Promise<void>
+  removeMusicFolder: (folderId: number) => Promise<void>
   toggleTrackLike: (trackId: number, explicitLiked?: boolean) => Promise<void>
   removeTrackFromLibrary: (trackId: number) => Promise<void>
 
@@ -78,28 +90,32 @@ export const useLibraryStore = create<LibraryState>((set, get) => {
     browseSubTab: 'artists',
     selectedArtist: null,
     selectedAlbum: null,
+    folders: [],
     tracks: [],
     playlists: [],
     selectedPlaylistId: null,
     playlistTracks: [],
     searchQuery: '',
-    sortBy: 'artist',
+    sortBy: 'title',
     sortDir: 'asc',
     skipShortClips: true,
     isScanning: false,
+    scanFolderName: null,
     scannedCount: 0,
-    permissionDenied: false,
+    foldersModalOpen: false,
     actionTrack: null,
     statusMessage: null,
 
     initLibrary: async () => {
-      const [tracks, playlists, skipShortClips] = await Promise.all([
+      const [folders, tracks, playlists, skipShortClips] = await Promise.all([
+        listFolders(),
         listTracks(),
         listPlaylists(),
         getSetting<boolean>('skipShortClips', true)
       ])
       set({
         isReady: true,
+        folders,
         tracks,
         playlists,
         skipShortClips
@@ -109,12 +125,14 @@ export const useLibraryStore = create<LibraryState>((set, get) => {
 
     refreshLibrary: async () => {
       const selectedPlaylistId = get().selectedPlaylistId
-      const [tracks, playlists, playlistTracks] = await Promise.all([
+      const [folders, tracks, playlists, playlistTracks] = await Promise.all([
+        listFolders(),
         listTracks(),
         listPlaylists(),
         selectedPlaylistId !== null ? getPlaylistTracks(selectedPlaylistId) : Promise.resolve([])
       ])
       set({
+        folders,
         tracks,
         playlists,
         ...(selectedPlaylistId !== null ? { playlistTracks } : {})
@@ -149,54 +167,91 @@ export const useLibraryStore = create<LibraryState>((set, get) => {
       void setSetting('skipShortClips', enabled)
     },
 
-    scanDevice: async () => {
-      if (get().isScanning) return
-      set({ isScanning: true, scannedCount: 0, permissionDenied: false, statusMessage: null })
+    setFoldersModalOpen: (open) => set({ foldersModalOpen: open }),
 
+    addFolderAndScan: async () => {
+      if (get().isScanning) return
+      set({ statusMessage: null })
       try {
-        const res = await scanDeviceMusicLibrary({
+        const folder = await pickMusicFolder()
+        if (!folder) return
+
+        set({
+          isScanning: true,
+          scanFolderName: folder.name,
+          scannedCount: 0
+        })
+
+        const res = await scanSingleMusicFolder(folder, {
           skipShortClipsSec: get().skipShortClips ? 15 : 0,
           onProgress: (scanned) => set({ scannedCount: scanned })
         })
 
-        if (!res.granted) {
-          set({
-            isScanning: false,
-            permissionDenied: true,
-            statusMessage: 'Audio media permission is required to scan folders on your phone.'
-          })
-          return
-        }
-
         await get().refreshLibrary()
         set({
           isScanning: false,
+          scanFolderName: null,
           statusMessage:
-            res.imported > 0
-              ? `Indexed ${res.imported} audio tracks from your device.`
-              : 'Library scan complete — no new audio files found.'
+            res.folderErrors.length > 0
+              ? res.folderErrors[0]
+              : `Indexed ${res.importedTracks} track${res.importedTracks === 1 ? '' : 's'} from "${folder.name}".`
         })
       } catch (err) {
         set({
           isScanning: false,
-          statusMessage: err instanceof Error ? err.message : 'Device scan failed.'
+          scanFolderName: null,
+          statusMessage: err instanceof Error ? err.message : 'Failed to import folder.'
         })
       }
     },
 
-    importFiles: async () => {
-      set({ statusMessage: null })
+    rescanAllFolders: async () => {
+      if (get().isScanning) return
+      const folders = get().folders
+      if (folders.length === 0) {
+        await get().addFolderAndScan()
+        return
+      }
+
+      set({
+        isScanning: true,
+        scanFolderName: folders[0].name,
+        scannedCount: 0,
+        statusMessage: null
+      })
+
       try {
-        const count = await importAudioFilesViaPicker()
-        if (count > 0) {
-          await get().refreshLibrary()
-          set({ statusMessage: `Imported ${count} audio file${count === 1 ? '' : 's'}.` })
-        }
+        const res = await scanMusicFolders(folders, {
+          skipShortClipsSec: get().skipShortClips ? 15 : 0,
+          onProgress: ({ folderName, scanned }) =>
+            set({ scanFolderName: folderName, scannedCount: scanned })
+        })
+
+        await get().refreshLibrary()
+        set({
+          isScanning: false,
+          scanFolderName: null,
+          statusMessage:
+            res.folderErrors.length > 0
+              ? res.folderErrors[0]
+              : `Rescanned ${folders.length} folder${folders.length === 1 ? '' : 's'} (${res.importedTracks} tracks).`
+        })
       } catch (err) {
         set({
-          statusMessage: err instanceof Error ? err.message : 'Failed to import audio files.'
+          isScanning: false,
+          scanFolderName: null,
+          statusMessage: err instanceof Error ? err.message : 'Folder rescan failed.'
         })
       }
+    },
+
+    removeMusicFolder: async (folderId) => {
+      const playerActive = usePlayerStore.getState().activeTrack
+      await removeFolder(folderId)
+      if (playerActive?.folderId === folderId) {
+        await usePlayerStore.getState().stopPlayback()
+      }
+      await get().refreshLibrary()
     },
 
     toggleTrackLike: async (trackId, explicitLiked) => {
@@ -251,12 +306,16 @@ export const useLibraryStore = create<LibraryState>((set, get) => {
     },
 
     removeTrackFromLibrary: async (trackId) => {
+      if (usePlayerStore.getState().activeTrack?.id === trackId) {
+        await usePlayerStore.getState().stopPlayback()
+      }
       await deleteTrack(trackId)
       set((state) => ({
         tracks: state.tracks.filter((t) => t.id !== trackId),
         playlistTracks: state.playlistTracks.filter((t) => t.id !== trackId),
         actionTrack: state.actionTrack?.id === trackId ? null : state.actionTrack
       }))
+      await get().refreshLibrary()
     },
 
     selectPlaylist: async (playlistId) => {

@@ -9,6 +9,7 @@ import type { MobileTrack } from '../src/shared/types'
 function makeTrack(id: number): MobileTrack {
   return {
     id,
+    folderId: 1,
     uri: `file:///music/${id}.mp3`,
     mediaId: String(id),
     filename: `${id}.mp3`,

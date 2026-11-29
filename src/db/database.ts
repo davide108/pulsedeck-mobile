@@ -1,8 +1,15 @@
 import * as SQLite from 'expo-sqlite'
-import type { MobileTrack, PlaylistRecord, TrackLyrics, TrackSeedInput } from '../shared/types'
+import type {
+  FolderRecord,
+  MobileTrack,
+  PlaylistRecord,
+  TrackLyrics,
+  TrackSeedInput
+} from '../shared/types'
 
 interface TrackRow {
   id: number
+  folder_id: number | null
   uri: string
   media_id: string | null
   filename: string
@@ -15,6 +22,16 @@ interface TrackRow {
   liked_at: number | null
   play_count: number
   last_played_at: number | null
+}
+
+interface FolderRow {
+  id: number
+  uri: string
+  name: string
+  display_path: string
+  added_at: number
+  last_scanned_at: number | null
+  track_count: number
 }
 
 interface PlaylistRow {
@@ -37,6 +54,7 @@ interface LyricsRow {
 function mapTrackRow(row: TrackRow): MobileTrack {
   return {
     id: row.id,
+    folderId: row.folder_id ?? null,
     uri: row.uri,
     mediaId: row.media_id,
     filename: row.filename,
@@ -60,8 +78,18 @@ async function initSchema(db: SQLite.SQLiteDatabase): Promise<void> {
     PRAGMA journal_mode = WAL;
     PRAGMA foreign_keys = ON;
 
+    CREATE TABLE IF NOT EXISTS folders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      uri TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      display_path TEXT NOT NULL,
+      added_at INTEGER NOT NULL,
+      last_scanned_at INTEGER
+    );
+
     CREATE TABLE IF NOT EXISTS tracks (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
+      folder_id INTEGER REFERENCES folders(id) ON DELETE CASCADE,
       uri TEXT NOT NULL UNIQUE,
       media_id TEXT,
       filename TEXT NOT NULL,
@@ -76,7 +104,18 @@ async function initSchema(db: SQLite.SQLiteDatabase): Promise<void> {
       last_played_at INTEGER,
       is_missing INTEGER NOT NULL DEFAULT 0
     );
+  `)
 
+  // Safe migration for v0.1.0 installs lacking folder_id column
+  const columns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(tracks)')
+  if (!columns.some((col) => col.name === 'folder_id')) {
+    await db.execAsync(
+      'ALTER TABLE tracks ADD COLUMN folder_id INTEGER REFERENCES folders(id) ON DELETE CASCADE;'
+    )
+  }
+
+  await db.execAsync(`
+    CREATE INDEX IF NOT EXISTS idx_tracks_folder_id ON tracks(folder_id);
     CREATE INDEX IF NOT EXISTS idx_tracks_liked_at ON tracks(liked_at);
     CREATE INDEX IF NOT EXISTS idx_tracks_artist ON tracks(artist);
     CREATE INDEX IF NOT EXISTS idx_tracks_album ON tracks(album);
@@ -126,14 +165,89 @@ export async function getDb(): Promise<SQLite.SQLiteDatabase> {
   return dbPromise
 }
 
+export async function listFolders(): Promise<FolderRecord[]> {
+  const db = await getDb()
+  const rows = await db.getAllAsync<FolderRow>(
+    `SELECT f.id, f.uri, f.name, f.display_path, f.added_at, f.last_scanned_at,
+            COUNT(CASE WHEN t.id IS NOT NULL AND t.is_missing = 0 THEN 1 END) AS track_count
+     FROM folders f
+     LEFT JOIN tracks t ON t.folder_id = f.id
+     GROUP BY f.id
+     ORDER BY f.added_at ASC, f.id ASC`
+  )
+  return rows.map((row) => ({
+    id: row.id,
+    uri: row.uri,
+    name: row.name,
+    displayPath: row.display_path,
+    trackCount: Number(row.track_count ?? 0),
+    addedAt: Number(row.added_at),
+    lastScannedAt: row.last_scanned_at
+  }))
+}
+
+export async function upsertFolder(
+  uri: string,
+  name: string,
+  displayPath: string
+): Promise<FolderRecord> {
+  const db = await getDb()
+  const now = Date.now()
+  await db.runAsync(
+    `INSERT INTO folders (uri, name, display_path, added_at)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(uri) DO UPDATE SET
+       name = excluded.name,
+       display_path = excluded.display_path`,
+    uri,
+    name,
+    displayPath,
+    now
+  )
+  const folders = await listFolders()
+  const found = folders.find((f) => f.uri === uri)
+  if (!found) {
+    throw new Error('Failed to persist selected folder.')
+  }
+  return found
+}
+
+export async function updateFolderLastScanned(folderId: number): Promise<void> {
+  const db = await getDb()
+  await db.runAsync('UPDATE folders SET last_scanned_at = ? WHERE id = ?', Date.now(), folderId)
+}
+
+export async function removeFolder(folderId: number): Promise<void> {
+  const db = await getDb()
+  await db.runAsync('DELETE FROM folders WHERE id = ?', folderId)
+}
+
+export async function pruneMissingFolderTracks(
+  folderId: number,
+  seenUris: Set<string>
+): Promise<void> {
+  const db = await getDb()
+  const existing = await db.getAllAsync<{ id: number; uri: string }>(
+    'SELECT id, uri FROM tracks WHERE folder_id = ?',
+    folderId
+  )
+  const missingIds = existing.filter((row) => !seenUris.has(row.uri)).map((row) => row.id)
+  if (missingIds.length === 0) return
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    for (const id of missingIds) {
+      await txn.runAsync('DELETE FROM tracks WHERE id = ?', id)
+    }
+  })
+}
+
 export async function listTracks(): Promise<MobileTrack[]> {
   const db = await getDb()
   const rows = await db.getAllAsync<TrackRow>(
-    `SELECT id, uri, media_id, filename, title, artist, album, duration,
+    `SELECT id, folder_id, uri, media_id, filename, title, artist, album, duration,
             artwork_uri, added_at, liked_at, play_count, last_played_at
      FROM tracks
      WHERE is_missing = 0
-     ORDER BY artist COLLATE NOCASE ASC, album COLLATE NOCASE ASC, title COLLATE NOCASE ASC`
+     ORDER BY title COLLATE NOCASE ASC, artist COLLATE NOCASE ASC`
   )
   return rows.map(mapTrackRow)
 }
@@ -141,7 +255,7 @@ export async function listTracks(): Promise<MobileTrack[]> {
 export async function getTrackById(trackId: number): Promise<MobileTrack | null> {
   const db = await getDb()
   const row = await db.getFirstAsync<TrackRow>(
-    `SELECT id, uri, media_id, filename, title, artist, album, duration,
+    `SELECT id, folder_id, uri, media_id, filename, title, artist, album, duration,
             artwork_uri, added_at, liked_at, play_count, last_played_at
      FROM tracks
      WHERE id = ?`,
@@ -158,10 +272,11 @@ export async function upsertScannedTracks(items: TrackSeedInput[]): Promise<numb
     for (const item of items) {
       await txn.runAsync(
         `INSERT INTO tracks (
-           uri, media_id, filename, title, artist, album, duration,
+           folder_id, uri, media_id, filename, title, artist, album, duration,
            artwork_uri, added_at, is_missing
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
          ON CONFLICT(uri) DO UPDATE SET
+           folder_id = COALESCE(excluded.folder_id, tracks.folder_id),
            media_id = COALESCE(excluded.media_id, tracks.media_id),
            filename = excluded.filename,
            title = excluded.title,
@@ -171,6 +286,7 @@ export async function upsertScannedTracks(items: TrackSeedInput[]): Promise<numb
            artwork_uri = COALESCE(excluded.artwork_uri, tracks.artwork_uri),
            is_missing = 0`,
         [
+          item.folderId,
           item.uri,
           item.mediaId,
           item.filename,
@@ -186,6 +302,12 @@ export async function upsertScannedTracks(items: TrackSeedInput[]): Promise<numb
   })
 
   return items.length
+}
+
+export async function updateTrackDuration(trackId: number, durationSec: number): Promise<void> {
+  if (!Number.isFinite(durationSec) || durationSec <= 0) return
+  const db = await getDb()
+  await db.runAsync('UPDATE tracks SET duration = ? WHERE id = ? AND duration <= 0', durationSec, trackId)
 }
 
 export async function toggleTrackLike(
@@ -278,7 +400,7 @@ export async function deletePlaylist(playlistId: number): Promise<void> {
 export async function getPlaylistTracks(playlistId: number): Promise<MobileTrack[]> {
   const db = await getDb()
   const rows = await db.getAllAsync<TrackRow>(
-    `SELECT t.id, t.uri, t.media_id, t.filename, t.title, t.artist, t.album, t.duration,
+    `SELECT t.id, t.folder_id, t.uri, t.media_id, t.filename, t.title, t.artist, t.album, t.duration,
             t.artwork_uri, t.added_at, t.liked_at, t.play_count, t.last_played_at
      FROM tracks t
      INNER JOIN playlist_tracks pt ON pt.track_id = t.id

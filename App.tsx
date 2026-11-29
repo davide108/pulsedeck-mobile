@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons'
 import { StatusBar } from 'expo-status-bar'
 import { useEffect } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
+import { FoldersModal } from './src/components/FoldersModal'
 import { MiniPlayerBar } from './src/components/MiniPlayerBar'
 import { NowPlayingModal } from './src/components/NowPlayingModal'
 import { TrackActionsModal } from './src/components/TrackActionsModal'
@@ -40,6 +41,7 @@ export default function App() {
   const accentPreset = usePlayerStore((s) => s.accentPreset)
   const playbackError = usePlayerStore((s) => s.playbackError)
   const clearPlaybackError = usePlayerStore((s) => s.clearPlaybackError)
+  const updateState = usePlayerStore((s) => s.updateState)
   const accent = ACCENT_PRESETS[accentPreset]
 
   useEffect(() => {
@@ -64,6 +66,19 @@ export default function App() {
     <SafeAreaProvider>
       <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
         <StatusBar style="light" />
+
+        {updateState.status === 'available' && (
+          <Pressable
+            onPress={() => void Linking.openURL(updateState.downloadUrl || updateState.releaseUrl)}
+            style={[styles.banner, { borderColor: accent.border, backgroundColor: accent.softBg }]}
+          >
+            <Ionicons name="cloud-download-outline" size={16} color={accent.glow} />
+            <Text numberOfLines={1} style={styles.bannerText}>
+              Update v{updateState.latestVersion} ready — tap to download APK
+            </Text>
+            <Ionicons name="open-outline" size={15} color={accent.glow} />
+          </Pressable>
+        )}
 
         {bannerMessage && (
           <Pressable
@@ -125,6 +140,7 @@ export default function App() {
 
         <NowPlayingModal />
         <TrackActionsModal />
+        <FoldersModal />
       </SafeAreaView>
     </SafeAreaProvider>
   )

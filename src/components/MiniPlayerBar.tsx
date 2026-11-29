@@ -14,6 +14,7 @@ export function MiniPlayerBar() {
   const accentPreset = usePlayerStore((s) => s.accentPreset)
   const togglePlayPause = usePlayerStore((s) => s.togglePlayPause)
   const skipNext = usePlayerStore((s) => s.skipNext)
+  const stopPlayback = usePlayerStore((s) => s.stopPlayback)
   const setNowPlayingOpen = usePlayerStore((s) => s.setNowPlayingOpen)
   const toggleTrackLike = useLibraryStore((s) => s.toggleTrackLike)
 
@@ -33,7 +34,6 @@ export function MiniPlayerBar() {
           pressed && styles.pressed
         ]}
       >
-        {/* Top Progress Line */}
         <View style={styles.progressTrack}>
           <View
             style={[
@@ -71,7 +71,7 @@ export function MiniPlayerBar() {
             >
               <Ionicons
                 name={activeTrack.isLiked ? 'heart' : 'heart-outline'}
-                size={20}
+                size={19}
                 color={activeTrack.isLiked ? THEME.rose : THEME.textMuted}
               />
             </Pressable>
@@ -90,7 +90,7 @@ export function MiniPlayerBar() {
             >
               <Ionicons
                 name={isPlaying ? 'pause' : 'play'}
-                size={18}
+                size={17}
                 color="#FFFFFF"
                 style={isPlaying ? undefined : { marginLeft: 2 }}
               />
@@ -104,7 +104,19 @@ export function MiniPlayerBar() {
               hitSlop={8}
               style={({ pressed }) => [styles.btn, pressed && styles.pressed]}
             >
-              <Ionicons name="play-skip-forward" size={20} color={THEME.text} />
+              <Ionicons name="play-skip-forward" size={19} color={THEME.text} />
+            </Pressable>
+
+            <Pressable
+              onPress={(e) => {
+                e.stopPropagation()
+                void stopPlayback()
+              }}
+              hitSlop={8}
+              accessibilityLabel="Stop playback and dismiss player"
+              style={({ pressed }) => [styles.btn, pressed && styles.pressed]}
+            >
+              <Ionicons name="close" size={18} color={THEME.textDim} />
             </Pressable>
           </View>
         </View>
@@ -160,20 +172,21 @@ const styles = StyleSheet.create({
   controls: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4
+    gap: 2
   },
   btn: {
-    width: 34,
-    height: 34,
+    width: 30,
+    height: 32,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 17
+    borderRadius: 16
   },
   playBtn: {
-    width: 34,
-    height: 34,
+    width: 33,
+    height: 33,
     borderRadius: 17,
     alignItems: 'center',
-    justifyContent: 'center'
+    justifyContent: 'center',
+    marginHorizontal: 2
   }
 })

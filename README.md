@@ -8,9 +8,11 @@ Focused on everyday mobile listening without the desktop DJ Booth or Party Mode 
 
 ## Features
 
-- **Device Music Scanner (`expo-media-library`) & File Import (`expo-document-picker`)**: Scan Android audio folders via MediaStore or pick `.mp3`, `.flac`, `.m4a`, `.wav`, `.ogg`, `.opus` files directly into local storage.
-- **SQLite Library (`expo-sqlite`)**: Persistent track index, play counts, Liked Songs timestamps, playlists, and cached lyrics in WAL mode.
-- **Native Background Audio (`expo-audio`)**: Continuous screen-off playback and lock-screen media metadata controls.
+- **Specific Music Folders (`expo-file-system` SAF)**: Choose one or multiple specific folders on your phone (e.g. `Music`, `Downloads/Sets`) with persistent access across restarts.
+- **Built-in Binary Tag, Artwork & Duration Parser**: Reads ID3v2/ID3v1, FLAC Vorbis comments + pictures, M4A/MP4 `moov/mvhd` + `covr`, Ogg/Opus, and WAV metadata + embedded cover art directly from local files.
+- **SQLite Library (`expo-sqlite`)**: Persistent track index, folder links, play counts, Liked Songs timestamps, playlists, and cached lyrics in WAL mode.
+- **Native Background Audio (`expo-audio`)**: Continuous background playback with lock-screen controls that clean up properly when stopped or closed.
+- **GitHub Updates Check**: Built-in release version check against `davide108/pulsedeck-mobile`.
 - **Liked Songs & Custom Playlists**: Instant heart toggle synchronized across rows, Mini Player, and Now Playing view, plus custom playlist creation and management.
 - **Multi-Artist Splitting**: Properly indexes comma-separated collaborations (including names ending in digits like `D12, 50 Cent` or `Maroon 5` while protecting `Tyler, The Creator` and `10,000 Maniacs`).
 - **Synced Lyrics (LRCLIB)**: Automatic `.lrc` lookup, line highlighting, tap-a-line-to-seek, timing offset nudge (`±0.25s`), and offline cache.

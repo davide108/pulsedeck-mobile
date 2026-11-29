@@ -62,8 +62,19 @@ export const ACCENT_PRESETS: Record<AccentPresetId, AccentPalette> = {
   }
 }
 
+export interface FolderRecord {
+  id: number
+  uri: string
+  name: string
+  displayPath: string
+  trackCount: number
+  addedAt: number
+  lastScannedAt: number | null
+}
+
 export interface MobileTrack {
   id: number
+  folderId: number | null
   uri: string
   mediaId: string | null
   filename: string
@@ -102,6 +113,7 @@ export interface TrackLyrics {
 }
 
 export interface TrackSeedInput {
+  folderId: number | null
   uri: string
   mediaId: string | null
   filename: string
@@ -111,4 +123,13 @@ export interface TrackSeedInput {
   duration: number
   artworkUri: string | null
   addedAt: number
+}
+
+export interface UpdateCheckState {
+  status: 'idle' | 'checking' | 'up-to-date' | 'available' | 'private-repo' | 'error'
+  latestVersion: string | null
+  downloadUrl: string | null
+  releaseUrl: string
+  notes: string | null
+  message: string | null
 }

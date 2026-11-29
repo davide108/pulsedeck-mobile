@@ -5,16 +5,24 @@ import {
   recordTrackPlay,
   saveCachedLyrics,
   setSetting,
-  updateLyricsOffset
+  updateLyricsOffset,
+  updateTrackDuration
 } from '../db/database'
 import { mobileAudioEngine } from '../services/audioEngine'
+import { checkForGithubUpdate, GITHUB_RELEASES_URL } from '../services/updateService'
 import { fetchLyricsFromLrclib } from '../shared/lrclib'
 import {
   buildShuffleOrder,
   resolveNormalNextTrack,
   resolveNormalPreviousTrack
 } from '../shared/playbackOrder'
-import type { AccentPresetId, MobileTrack, RepeatMode, TrackLyrics } from '../shared/types'
+import type {
+  AccentPresetId,
+  MobileTrack,
+  RepeatMode,
+  TrackLyrics,
+  UpdateCheckState
+} from '../shared/types'
 
 export type NowPlayingViewMode = 'artwork' | 'lyrics'
 
@@ -41,10 +49,14 @@ interface PlayerState {
   accentPreset: AccentPresetId
   lyricsState: LyricsViewState
   playbackError: string | null
+  autoCheckUpdates: boolean
+  githubToken: string
+  updateState: UpdateCheckState
 
   initPlayer: () => Promise<() => void>
   playTrack: (track: MobileTrack, contextTracks?: MobileTrack[], recordHistory?: boolean) => Promise<void>
   togglePlayPause: () => Promise<void>
+  stopPlayback: () => Promise<void>
   skipNext: (reason?: 'natural-end' | 'manual-next') => Promise<void>
   skipPrevious: () => Promise<void>
   seekTo: (seconds: number) => Promise<void>
@@ -57,6 +69,9 @@ interface PlayerState {
   adjustLyricsOffset: (deltaMs: number) => Promise<void>
   setAccentPreset: (preset: AccentPresetId) => void
   clearPlaybackError: () => void
+  checkForUpdates: () => Promise<void>
+  setAutoCheckUpdates: (enabled: boolean) => void
+  setGithubToken: (token: string) => void
 }
 
 const EMPTY_LYRICS: LyricsViewState = {
@@ -65,8 +80,18 @@ const EMPTY_LYRICS: LyricsViewState = {
   error: null
 }
 
+const INITIAL_UPDATE_STATE: UpdateCheckState = {
+  status: 'idle',
+  latestVersion: null,
+  downloadUrl: null,
+  releaseUrl: GITHUB_RELEASES_URL,
+  notes: null,
+  message: null
+}
+
 export const usePlayerStore = create<PlayerState>((set, get) => {
   let lyricsRequestSeq = 0
+  const backfilledDurationIds = new Set<number>()
 
   return {
     initialized: false,
@@ -85,31 +110,57 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     accentPreset: 'indigo',
     lyricsState: { ...EMPTY_LYRICS },
     playbackError: null,
+    autoCheckUpdates: true,
+    githubToken: '',
+    updateState: { ...INITIAL_UPDATE_STATE },
 
     initPlayer: async () => {
+      let shouldAutoCheck = get().autoCheckUpdates
       if (!get().initialized) {
-        const [savedShuffle, savedRepeat, savedAccent] = await Promise.all([
-          getSetting<boolean>('shuffle', false),
-          getSetting<RepeatMode>('repeatMode', 'off'),
-          getSetting<AccentPresetId>('accentPreset', 'indigo')
-        ])
+        const [savedShuffle, savedRepeat, savedAccent, savedAutoUpdate, savedToken] =
+          await Promise.all([
+            getSetting<boolean>('shuffle', false),
+            getSetting<RepeatMode>('repeatMode', 'off'),
+            getSetting<AccentPresetId>('accentPreset', 'indigo'),
+            getSetting<boolean>('autoCheckUpdates', true),
+            getSetting<string>('githubToken', '')
+          ])
+        shouldAutoCheck = savedAutoUpdate
         set({
           initialized: true,
           shuffle: savedShuffle,
           repeatMode: savedRepeat,
-          accentPreset: savedAccent
+          accentPreset: savedAccent,
+          autoCheckUpdates: savedAutoUpdate,
+          githubToken: savedToken
         })
       }
 
       await mobileAudioEngine.ensureReady().catch(() => {})
 
       const unsubTick = mobileAudioEngine.onPlaybackTick((snap) => {
+        const prevActive = get().activeTrack
+        if (
+          snap.duration > 0 &&
+          prevActive &&
+          prevActive.duration <= 0 &&
+          !backfilledDurationIds.has(prevActive.id)
+        ) {
+          backfilledDurationIds.add(prevActive.id)
+          void updateTrackDuration(prevActive.id, snap.duration)
+        }
+
         set((state) => {
           const nextDuration =
             snap.duration > 0
               ? snap.duration
               : state.activeTrack?.duration ?? state.duration
+          const nextActiveTrack =
+            snap.duration > 0 && state.activeTrack && state.activeTrack.duration <= 0
+              ? { ...state.activeTrack, duration: snap.duration }
+              : state.activeTrack
           return {
+            activeTrack: nextActiveTrack,
             isPlaying: snap.isPlaying,
             isBuffering: snap.isBuffering,
             currentTime: snap.currentTime,
@@ -122,6 +173,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       const unsubEnded = mobileAudioEngine.onTrackEnded(() => {
         void get().skipNext('natural-end')
       })
+
+      if (shouldAutoCheck) {
+        void get().checkForUpdates()
+      }
 
       return () => {
         unsubTick()
@@ -196,15 +251,28 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       }
     },
 
+    stopPlayback: async () => {
+      await mobileAudioEngine.stopAndClearSession()
+      set({
+        activeTrack: null,
+        isPlaying: false,
+        isBuffering: false,
+        currentTime: 0,
+        duration: 0,
+        nowPlayingOpen: false
+      })
+    },
+
     skipNext: async (reason = 'manual-next') => {
       const state = get()
       if (state.queueTracks.length === 0 && !state.activeTrack) return
 
-      const ordered = state.queueTracks.length > 0
-        ? state.queueTracks
-        : state.activeTrack
-          ? [state.activeTrack]
-          : []
+      const ordered =
+        state.queueTracks.length > 0
+          ? state.queueTracks
+          : state.activeTrack
+            ? [state.activeTrack]
+            : []
 
       const resolved = resolveNormalNextTrack({
         orderedTracks: ordered,
@@ -220,7 +288,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       }
 
       if (!resolved.nextTrack) {
-        mobileAudioEngine.pause()
+        await mobileAudioEngine.stopAndClearSession()
         set({ isPlaying: false, currentTime: 0 })
         return
       }
@@ -303,10 +371,13 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     syncLibrarySnapshot: (tracks) => {
       const byId = new Map(tracks.map((t) => [t.id, t]))
       set((state) => {
-        const nextActive = state.activeTrack ? byId.get(state.activeTrack.id) ?? state.activeTrack : null
-        const nextQueue = state.queueTracks.length > 0
-          ? state.queueTracks.map((t) => byId.get(t.id) ?? t)
-          : tracks
+        const nextActive = state.activeTrack
+          ? byId.get(state.activeTrack.id) ?? state.activeTrack
+          : null
+        const nextQueue =
+          state.queueTracks.length > 0
+            ? state.queueTracks.map((t) => byId.get(t.id) ?? t).filter((t) => byId.has(t.id))
+            : tracks
         return {
           activeTrack: nextActive,
           queueTracks: nextQueue,
@@ -396,6 +467,28 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       void setSetting('accentPreset', preset)
     },
 
-    clearPlaybackError: () => set({ playbackError: null })
+    clearPlaybackError: () => set({ playbackError: null }),
+
+    checkForUpdates: async () => {
+      set((state) => ({
+        updateState: {
+          ...state.updateState,
+          status: 'checking',
+          message: 'Checking GitHub Releases...'
+        }
+      }))
+      const result = await checkForGithubUpdate(get().githubToken)
+      set({ updateState: result })
+    },
+
+    setAutoCheckUpdates: (enabled) => {
+      set({ autoCheckUpdates: enabled })
+      void setSetting('autoCheckUpdates', enabled)
+    },
+
+    setGithubToken: (token) => {
+      set({ githubToken: token })
+      void setSetting('githubToken', token.trim())
+    }
   }
 })

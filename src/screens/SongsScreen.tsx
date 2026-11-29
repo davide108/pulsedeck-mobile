@@ -18,24 +18,26 @@ import { usePlayerStore } from '../store/usePlayerStore'
 import { THEME } from '../theme/colors'
 
 const SORT_OPTIONS: ReadonlyArray<{ id: TrackSortBy; label: string }> = [
-  { id: 'artist', label: 'Artist' },
   { id: 'title', label: 'Title' },
+  { id: 'artist', label: 'Artist' },
   { id: 'addedAt', label: 'Recent' },
   { id: 'playCount', label: 'Plays' },
   { id: 'duration', label: 'Length' }
 ]
 
 export function SongsScreen() {
+  const folders = useLibraryStore((s) => s.folders)
   const tracks = useLibraryStore((s) => s.tracks)
   const searchQuery = useLibraryStore((s) => s.searchQuery)
   const sortBy = useLibraryStore((s) => s.sortBy)
   const sortDir = useLibraryStore((s) => s.sortDir)
   const isScanning = useLibraryStore((s) => s.isScanning)
+  const scanFolderName = useLibraryStore((s) => s.scanFolderName)
   const scannedCount = useLibraryStore((s) => s.scannedCount)
   const setSearchQuery = useLibraryStore((s) => s.setSearchQuery)
   const setSort = useLibraryStore((s) => s.setSort)
-  const scanDevice = useLibraryStore((s) => s.scanDevice)
-  const importFiles = useLibraryStore((s) => s.importFiles)
+  const setFoldersModalOpen = useLibraryStore((s) => s.setFoldersModalOpen)
+  const addFolderAndScan = useLibraryStore((s) => s.addFolderAndScan)
   const toggleTrackLike = useLibraryStore((s) => s.toggleTrackLike)
   const setActionTrack = useLibraryStore((s) => s.setActionTrack)
 
@@ -58,11 +60,17 @@ export function SongsScreen() {
 
     base.sort((a, b) => {
       let cmp = 0
-      if (sortBy === 'title') cmp = a.title.localeCompare(b.title)
-      else if (sortBy === 'artist') cmp = a.artist.localeCompare(b.artist) || a.title.localeCompare(b.title)
-      else if (sortBy === 'addedAt') cmp = a.addedAt - b.addedAt
-      else if (sortBy === 'playCount') cmp = a.playCount - b.playCount
-      else cmp = a.duration - b.duration
+      if (sortBy === 'title') {
+        cmp = a.title.localeCompare(b.title) || a.artist.localeCompare(b.artist)
+      } else if (sortBy === 'artist') {
+        cmp = a.artist.localeCompare(b.artist) || a.title.localeCompare(b.title)
+      } else if (sortBy === 'addedAt') {
+        cmp = a.addedAt - b.addedAt
+      } else if (sortBy === 'playCount') {
+        cmp = a.playCount - b.playCount
+      } else {
+        cmp = a.duration - b.duration
+      }
       return sortDir === 'asc' ? cmp : -cmp
     })
 
@@ -93,23 +101,34 @@ export function SongsScreen() {
       <View style={styles.header}>
         <View>
           <Text style={styles.screenTitle}>Library</Text>
-          <Text style={styles.screenSub}>{tracks.length} songs on device</Text>
+          <Text style={styles.screenSub}>
+            {tracks.length} song{tracks.length === 1 ? '' : 's'} · {folders.length} folder
+            {folders.length === 1 ? '' : 's'}
+          </Text>
         </View>
-        {filtered.length > 0 && (
-          <View style={styles.headerActions}>
-            <Pressable
-              onPress={handlePlayAll}
-              style={[styles.pillBtn, { backgroundColor: accent.primary }]}
-            >
-              <Ionicons name="play" size={14} color="#FFFFFF" />
-              <Text style={styles.pillBtnText}>Play</Text>
-            </Pressable>
-            <Pressable onPress={handleShufflePlay} style={styles.pillBtnSecondary}>
-              <Ionicons name="shuffle" size={14} color={accent.glow} />
-              <Text style={styles.pillBtnSecondaryText}>Shuffle</Text>
-            </Pressable>
-          </View>
-        )}
+        <View style={styles.headerActions}>
+          <Pressable
+            onPress={() => setFoldersModalOpen(true)}
+            style={styles.pillBtnSecondary}
+          >
+            <Ionicons name="folder-open-outline" size={14} color={accent.glow} />
+            <Text style={styles.pillBtnSecondaryText}>Folders</Text>
+          </Pressable>
+          {filtered.length > 0 && (
+            <>
+              <Pressable
+                onPress={handlePlayAll}
+                style={[styles.pillBtn, { backgroundColor: accent.primary }]}
+              >
+                <Ionicons name="play" size={14} color="#FFFFFF" />
+                <Text style={styles.pillBtnText}>Play</Text>
+              </Pressable>
+              <Pressable onPress={handleShufflePlay} style={styles.iconPillBtn}>
+                <Ionicons name="shuffle" size={15} color={accent.glow} />
+              </Pressable>
+            </>
+          )}
+        </View>
       </View>
 
       {/* Search Bar */}
@@ -164,33 +183,47 @@ export function SongsScreen() {
       {/* Track List or Empty State */}
       {tracks.length === 0 ? (
         <View style={styles.empty}>
-          <View style={[styles.emptyBadge, { backgroundColor: accent.softBg, borderColor: accent.border }]}>
-            <Ionicons name="musical-notes" size={34} color={accent.glow} />
+          <View
+            style={[
+              styles.emptyBadge,
+              { backgroundColor: accent.softBg, borderColor: accent.border }
+            ]}
+          >
+            <Ionicons name="folder-open" size={34} color={accent.glow} />
           </View>
-          <Text style={styles.emptyTitle}>Add your music</Text>
+          <Text style={styles.emptyTitle}>Choose Music Folders</Text>
           <Text style={styles.emptyBody}>
-            Scan your Android music folders or import local audio files directly into PulseDeck.
+            Pick one or more specific folders on your Android storage. PulseDeck reads titles, artists, cover art, and durations automatically.
           </Text>
 
           <Pressable
-            onPress={() => void scanDevice()}
+            onPress={() => void addFolderAndScan()}
             disabled={isScanning}
             style={[styles.primaryCta, { backgroundColor: accent.primary }]}
           >
             {isScanning ? (
               <ActivityIndicator color="#FFFFFF" size="small" />
             ) : (
-              <Ionicons name="scan" size={18} color="#FFFFFF" />
+              <Ionicons name="add-circle-outline" size={18} color="#FFFFFF" />
             )}
             <Text style={styles.primaryCtaText}>
-              {isScanning ? `Scanning (${scannedCount})...` : 'Scan Device Music'}
+              {isScanning
+                ? `Scanning ${scanFolderName ?? 'folder'} (${scannedCount})...`
+                : 'Add Music Folder'}
             </Text>
           </Pressable>
 
-          <Pressable onPress={() => void importFiles()} style={styles.secondaryCta}>
-            <Ionicons name="folder-open-outline" size={17} color={THEME.text} />
-            <Text style={styles.secondaryCtaText}>Import Audio Files</Text>
-          </Pressable>
+          {folders.length > 0 && (
+            <Pressable
+              onPress={() => setFoldersModalOpen(true)}
+              style={styles.secondaryCta}
+            >
+              <Ionicons name="settings-outline" size={16} color={THEME.text} />
+              <Text style={styles.secondaryCtaText}>
+                Manage {folders.length} Folder{folders.length === 1 ? '' : 's'}
+              </Text>
+            </Pressable>
+          )}
         </View>
       ) : (
         <FlatList
@@ -231,7 +264,8 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between'
+    justifyContent: 'space-between',
+    gap: 8
   },
   screenTitle: {
     color: THEME.text,
@@ -245,14 +279,15 @@ const styles = StyleSheet.create({
   },
   headerActions: {
     flexDirection: 'row',
-    gap: 8
+    alignItems: 'center',
+    gap: 6
   },
   pillBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 13,
-    paddingVertical: 8,
+    gap: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
     borderRadius: 999
   },
   pillBtnText: {
@@ -264,8 +299,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 13,
-    paddingVertical: 8,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: THEME.border,
@@ -273,8 +308,18 @@ const styles = StyleSheet.create({
   },
   pillBtnSecondaryText: {
     color: THEME.text,
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: '600'
+  },
+  iconPillBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    backgroundColor: THEME.card,
+    alignItems: 'center',
+    justifyContent: 'center'
   },
   searchWrap: {
     flexDirection: 'row',
