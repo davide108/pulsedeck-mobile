@@ -308,6 +308,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       })
 
       const unsubEnded = mobileAudioEngine.onTrackEnded(() => {
+        if (!get().activeTrack) return
         void get().skipNext('natural-end')
       })
 
@@ -487,7 +488,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         return
       }
 
-      await state.playTrack(resolved.nextTrack, ordered, true)
+      await state.playTrack(resolved.nextTrack, undefined, true)
     },
 
     skipPrevious: async () => {
@@ -517,7 +518,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         set({ historyStack: state.historyStack.slice(1) })
       }
 
-      await state.playTrack(resolved.prevTrack, state.queueTracks, false)
+      await state.playTrack(resolved.prevTrack, undefined, false)
     },
 
     seekTo: async (seconds) => {

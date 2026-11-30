@@ -25,8 +25,8 @@ type TickListener = (snapshot: PlaybackTickSnapshot) => void
 type EndedListener = () => void
 type TrackChangedListener = (track: MobileTrack) => void
 
-const MAX_NATIVE_BEFORE = 50
-const MAX_NATIVE_AFTER = 200
+const MAX_NATIVE_BEFORE = 20
+const MAX_NATIVE_AFTER = 40
 
 const LOCK_SCREEN_OPTIONS: AudioLockScreenOptions = {
   showNextTrack: true,
@@ -72,6 +72,8 @@ class MobileAudioEngine {
   private notificationPermissionRequested = false
   private lockScreenActive = false
   private finishedEmitted = false
+  private isMutatingQueue = false
+  private mutationClearTimer: ReturnType<typeof setTimeout> | null = null
   private currentTrack: MobileTrack | null = null
   private windowTracks: MobileTrack[] = []
   private currentWindowIndex = 0
@@ -128,7 +130,14 @@ class MobileAudioEngine {
             listener(snapshot)
           }
 
-          if (status.didJustFinish && !this.finishedEmitted) {
+          if (
+            status.didJustFinish &&
+            !this.finishedEmitted &&
+            !this.isMutatingQueue &&
+            this.currentTrack !== null &&
+            status.trackCount > 0 &&
+            this.windowTracks.length > 0
+          ) {
             this.finishedEmitted = true
             for (const listener of this.endedListeners) {
               listener()
@@ -140,6 +149,7 @@ class MobileAudioEngine {
       this.trackChangedSub = playlist.addListener(
         'trackChanged',
         ({ currentIndex }: { previousIndex: number; currentIndex: number }) => {
+          if (this.isMutatingQueue || !this.currentTrack) return
           const nextTrack = this.windowTracks[currentIndex]
           if (!nextTrack) return
           if (
@@ -185,6 +195,24 @@ class MobileAudioEngine {
     }
   }
 
+  private beginQueueMutation(): void {
+    if (this.mutationClearTimer) {
+      clearTimeout(this.mutationClearTimer)
+      this.mutationClearTimer = null
+    }
+    this.isMutatingQueue = true
+  }
+
+  private endQueueMutation(): void {
+    if (this.mutationClearTimer) {
+      clearTimeout(this.mutationClearTimer)
+    }
+    this.mutationClearTimer = setTimeout(() => {
+      this.isMutatingQueue = false
+      this.mutationClearTimer = null
+    }, 350)
+  }
+
   async setQueueAndPlay(
     orderedTracks: MobileTrack[],
     activeIndex: number,
@@ -200,6 +228,7 @@ class MobileAudioEngine {
       windowTracks.length === this.windowTracks.length &&
       windowTracks.every((t, i) => t.id === this.windowTracks[i]?.id)
 
+    this.beginQueueMutation()
     this.finishedEmitted = false
     this.currentTrack = targetTrack
     this.currentWindowIndex = windowActiveIndex
@@ -220,6 +249,7 @@ class MobileAudioEngine {
 
     this.ensureLockScreenSession(playlist, targetTrack)
     playlist.play()
+    this.endQueueMutation()
   }
 
   async syncQueuePreservingCurrent(
@@ -241,6 +271,7 @@ class MobileAudioEngine {
       return
     }
 
+    this.beginQueueMutation()
     // Update expected window state before mutating so trackChanged echoes are ignored
     this.windowTracks = windowTracks
     this.currentWindowIndex = windowActiveIndex
@@ -263,6 +294,7 @@ class MobileAudioEngine {
       const t = windowTracks[i]
       playlist.add({ uri: t.uri, name: t.title })
     }
+    this.endQueueMutation()
   }
 
   setRepeatMode(repeatMode: RepeatMode): void {
@@ -284,10 +316,11 @@ class MobileAudioEngine {
   }
 
   async stopAndClearSession(): Promise<void> {
+    this.beginQueueMutation()
     this.currentTrack = null
     this.windowTracks = []
     this.currentWindowIndex = 0
-    this.finishedEmitted = false
+    this.finishedEmitted = true
     this.lockScreenActive = false
     try {
       this.playlist?.pause()
@@ -297,6 +330,7 @@ class MobileAudioEngine {
     }
     this.clearLockScreenControlsSafe()
     await setIsAudioActiveAsync(false).catch(() => {})
+    this.endQueueMutation()
   }
 
   async seekTo(seconds: number): Promise<void> {
@@ -343,6 +377,11 @@ class MobileAudioEngine {
   }
 
   dispose(): void {
+    if (this.mutationClearTimer) {
+      clearTimeout(this.mutationClearTimer)
+      this.mutationClearTimer = null
+    }
+    this.isMutatingQueue = false
     this.statusSub?.remove()
     this.statusSub = null
     this.trackChangedSub?.remove()
