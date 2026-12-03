@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   getPrimaryArtist,
   normalizeArtistKey,
+  normalizeArtistString,
   parseArtistList,
   pickPreferredArtistDisplayName
 } from '../src/shared/artists'
@@ -27,6 +28,33 @@ describe('mobile multi-artist parser', () => {
     ])
     expect(parseArtistList('10,000 Maniacs')).toEqual(['10,000 Maniacs'])
     expect(parseArtistList('Earth, Wind & Fire')).toEqual(['Earth, Wind & Fire'])
+  })
+
+  it('splits ID3v2.3 slash-separated and semicolon-separated collaborations while protecting slash artist names', () => {
+    expect(parseArtistList('Daft Punk/Pharrell Williams')).toEqual([
+      'Daft Punk',
+      'Pharrell Williams'
+    ])
+    expect(parseArtistList('D12 / 50 Cent / Eminem')).toEqual(['D12', '50 Cent', 'Eminem'])
+    expect(parseArtistList('Drake; Future')).toEqual(['Drake', 'Future'])
+    expect(parseArtistList('AC/DC')).toEqual(['AC/DC'])
+    expect(parseArtistList('AC/DC/Metallica')).toEqual(['AC/DC', 'Metallica'])
+    expect(parseArtistList('K/DA/Madison Beer')).toEqual(['K/DA', 'Madison Beer'])
+    expect(parseArtistList('Tyler, The Creator/Kali Uchis')).toEqual([
+      'Tyler, The Creator',
+      'Kali Uchis'
+    ])
+  })
+
+  it('normalizes raw artist strings consistently', () => {
+    expect(normalizeArtistString('Daft Punk/Pharrell Williams')).toBe(
+      'Daft Punk, Pharrell Williams'
+    )
+    expect(normalizeArtistString('AC/DC')).toBe('AC/DC')
+    expect(normalizeArtistString('AC/DC / Metallica')).toBe('AC/DC, Metallica')
+    expect(normalizeArtistString('deadmau5/Deadmau5')).toBe('Deadmau5')
+    expect(normalizeArtistString(' / ')).toBeNull()
+    expect(normalizeArtistString('')).toBeNull()
   })
 
   it('deduplicates case variants and falls back to Unknown Artist', () => {

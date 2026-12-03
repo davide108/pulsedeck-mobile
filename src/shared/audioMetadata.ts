@@ -1,3 +1,5 @@
+import { normalizeArtistString } from './artists'
+
 export interface RandomAccessReader {
   size: number
   read: (offset: number, length: number) => Promise<Uint8Array>
@@ -408,8 +410,8 @@ function parseId3v2Buffer(buf: Uint8Array, maxTagSize: number): Id3ParseResult {
   }
 
   let title: string | null = null
-  let artist: string | null = null
-  let albumArtist: string | null = null
+  const artists: string[] = []
+  const albumArtists: string[] = []
   let album: string | null = null
   let genre: string | null = null
   let year: number | null = null
@@ -486,10 +488,10 @@ function parseId3v2Buffer(buf: Uint8Array, maxTagSize: number): Id3ParseResult {
       if (val) title = val
     } else if (frameId === 'TPE1' || frameId === 'TP1') {
       const val = decodeId3Text(payload[0], payload.subarray(1), true)
-      if (val) artist = val
+      if (val) artists.push(val)
     } else if (frameId === 'TPE2' || frameId === 'TP2') {
       const val = decodeId3Text(payload[0], payload.subarray(1), true)
-      if (val) albumArtist = val
+      if (val) albumArtists.push(val)
     } else if (frameId === 'TALB' || frameId === 'TAL') {
       const val = decodeId3Text(payload[0], payload.subarray(1))
       if (val) album = val
@@ -534,8 +536,8 @@ function parseId3v2Buffer(buf: Uint8Array, maxTagSize: number): Id3ParseResult {
 
   return {
     title,
-    artist,
-    albumArtist,
+    artist: artists.length > 0 ? normalizeArtistString(artists.join(', ')) : null,
+    albumArtist: albumArtists.length > 0 ? normalizeArtistString(albumArtists.join(', ')) : null,
     album,
     genre,
     year,
@@ -919,7 +921,8 @@ const MP4_AUDIO_CODECS: Record<string, string> = {
 
 async function parseMp4(reader: RandomAccessReader, filenameHint = ''): Promise<ParsedAudioMetadata> {
   const result = emptyMetadata()
-  let albumArtist: string | null = null
+  const artists: string[] = []
+  const albumArtists: string[] = []
 
   const readBoxes = async (
     start: number,
@@ -958,10 +961,10 @@ async function parseMp4(reader: RandomAccessReader, filenameHint = ''): Promise<
         if (val) result.title = val
       } else if (atomType === '\u00a9ART') {
         const val = decodeUtf8(valueBytes).trim()
-        if (val) result.artist = val
+        if (val) artists.push(val)
       } else if (atomType === 'aART') {
         const val = decodeUtf8(valueBytes).trim()
-        if (val) albumArtist = val
+        if (val) albumArtists.push(val)
       } else if (atomType === '\u00a9alb') {
         const val = decodeUtf8(valueBytes).trim()
         if (val) result.album = val
@@ -1045,8 +1048,14 @@ async function parseMp4(reader: RandomAccessReader, filenameHint = ''): Promise<
     const lower = filenameHint.toLowerCase()
     result.codec = lower.endsWith('.mp4') ? 'MP4' : 'AAC'
   }
-  result.albumArtist = albumArtist
-  if (!result.artist && albumArtist) result.artist = albumArtist
+  const normalizedAlbumArtist =
+    albumArtists.length > 0 ? normalizeArtistString(albumArtists.join(', ')) : null
+  result.albumArtist = normalizedAlbumArtist
+  if (artists.length > 0) {
+    result.artist = normalizeArtistString(artists.join(', '))
+  } else if (normalizedAlbumArtist) {
+    result.artist = normalizedAlbumArtist
+  }
   if (result.duration > 0) {
     result.bitrate = estimateBitrateKbps(reader.size, result.duration)
   }
@@ -1302,6 +1311,12 @@ export async function parseAudioMetadata(
     parsed = await parseMp3(reader)
   }
 
+  if (parsed.artist) {
+    parsed.artist = normalizeArtistString(parsed.artist)
+  }
+  if (parsed.albumArtist) {
+    parsed.albumArtist = normalizeArtistString(parsed.albumArtist)
+  }
   if (parsed.bitrate === null && parsed.duration > 0 && reader.size > 0) {
     parsed.bitrate = estimateBitrateKbps(reader.size, parsed.duration)
   }

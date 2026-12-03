@@ -1,4 +1,5 @@
 import * as SQLite from 'expo-sqlite'
+import { normalizeArtistString } from '../shared/artists'
 import type {
   FolderRecord,
   MobileTrack,
@@ -206,6 +207,30 @@ async function initSchema(db: SQLite.SQLiteDatabase): Promise<void> {
       value_json TEXT NOT NULL
     );
   `)
+
+  // Normalize legacy slash- or semicolon-separated multi-artist tags (e.g. ID3v2.3 "Artist A/Artist B")
+  const legacyArtistRows = await db.getAllAsync<{
+    id: number
+    artist: string
+    album_artist: string | null
+  }>(
+    `SELECT id, artist, album_artist
+     FROM tracks
+     WHERE artist LIKE '%/%' OR artist LIKE '%;%' OR album_artist LIKE '%/%' OR album_artist LIKE '%;%'`
+  )
+  for (const row of legacyArtistRows) {
+    const nextArtist = normalizeArtistString(row.artist) ?? row.artist
+    const nextAlbumArtist = row.album_artist
+      ? normalizeArtistString(row.album_artist) ?? row.album_artist
+      : null
+    if (nextArtist !== row.artist || nextAlbumArtist !== row.album_artist) {
+      await db.runAsync('UPDATE tracks SET artist = ?, album_artist = ? WHERE id = ?', [
+        nextArtist,
+        nextAlbumArtist,
+        row.id
+      ])
+    }
+  }
 }
 
 export async function getDb(): Promise<SQLite.SQLiteDatabase> {

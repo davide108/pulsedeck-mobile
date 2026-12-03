@@ -13,7 +13,7 @@ Built for everyday offline listening on the go, with folder-based music importin
 Download the latest `.apk` from the [**Releases**](https://github.com/davide108/pulsedeck-mobile/releases/latest) page:
 
 ### Android
-- **`PulseDeck-Mobile-v0.1.6.apk`** — Direct Android installer
+- **`PulseDeck-Mobile-v0.1.7.apk`** — Direct Android installer
 
 > **Android Installation Note:** Open the downloaded `.apk` on your phone. If prompted on first install, allow **Install unknown apps** for your browser or file manager, then tap **Install**.
 
@@ -36,7 +36,7 @@ Download the latest `.apk` from the [**Releases**](https://github.com/davide108/
 ### Liked Songs, Playlists & Multi-Artist Browse
 - **Liked Songs (`♥`):** Tap the Heart button on any song row, the Mini-Player, Now Playing screen, or track menu to save favorites to the dedicated **Liked** tab.
 - **Custom Playlists:** Create playlists, add or remove tracks in two taps, and play or shuffle any playlist straight away.
-- **Smart Artist & Album Grouping:** Comma-separated collaborations (e.g. `Artist A, Artist B`) are automatically split and grouped under each artist in **Browse** while keeping artist names like `Tyler, The Creator` and `Earth, Wind & Fire` intact.
+- **Smart Artist & Album Grouping:** Collaborations tagged with commas, ID3v2.3 slashes (`/`), semicolons (`;`), or ID3v2.4 null-separated multi-artist frames are automatically normalized and grouped under each artist in **Browse** while keeping artist names like `Tyler, The Creator`, `Earth, Wind & Fire`, and `AC/DC` intact.
 
 ### Synced Lyrics
 - **Automatic Synced Lyrics:** Fetches time-synced lyrics automatically via **LRCLIB** with live line highlighting, smooth auto-scroll, and **tap-any-line to seek**.

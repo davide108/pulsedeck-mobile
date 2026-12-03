@@ -37,6 +37,10 @@ function buildId3v24Frame(id: string, payload: number[]): number[] {
   return [...asciiBytes(id), ...encodeSyncSafe(payload.length), 0, 0, ...payload]
 }
 
+function buildId3v23Frame(id: string, payload: number[]): number[] {
+  return [...asciiBytes(id), ...u32BEBytes(payload.length), 0, 0, ...payload]
+}
+
 function buildMp4Box(type: string, payload: number[]): number[] {
   return [...u32BEBytes(8 + payload.length), ...asciiBytes(type), ...payload]
 }
@@ -96,6 +100,40 @@ describe('binary audio metadata & duration parser', () => {
     expect(meta.artwork?.mimeType).toBe('image/jpeg')
     expect(meta.artwork?.data.slice(0, 3)).toEqual(new Uint8Array([0xff, 0xd8, 0xff]))
     expect(meta.duration).toBeCloseTo((1000 * 1152) / 44100, 2)
+  })
+
+  it('normalizes ID3v2.3 slash-separated TPE1/TPE2 artists while preserving protected names like AC/DC', async () => {
+    const tit2 = buildId3v23Frame('TIT2', [0, ...asciiBytes('Collaborations')])
+    const tpe1 = buildId3v23Frame('TPE1', [0, ...asciiBytes('Daft Punk/Pharrell Williams/AC/DC')])
+    const tpe2 = buildId3v23Frame('TPE2', [0, ...asciiBytes('AC/DC/Various Artists')])
+
+    const tagBody = [...tit2, ...tpe1, ...tpe2]
+    const id3Header = [...asciiBytes('ID3'), 3, 0, 0, ...encodeSyncSafe(tagBody.length)]
+
+    const mpegHeader = [0xff, 0xfb, 0x90, 0x00]
+    const frame = new Uint8Array(417)
+    frame.set(mpegHeader, 0)
+    const fileBytes = new Uint8Array([...id3Header, ...tagBody, ...frame, ...frame])
+
+    const meta = await parseAudioMetadata(createMemoryReader(fileBytes), 'collab.mp3')
+    expect(meta.title).toBe('Collaborations')
+    expect(meta.artist).toBe('Daft Punk, Pharrell Williams, AC/DC')
+    expect(meta.albumArtist).toBe('AC/DC, Various Artists')
+  })
+
+  it('collects multiple ID3v2 TPE1 frames instead of overwriting', async () => {
+    const tpe1a = buildId3v24Frame('TPE1', [3, ...Buffer.from('Fred again..', 'utf8')])
+    const tpe1b = buildId3v24Frame('TPE1', [3, ...Buffer.from('Skrillex', 'utf8')])
+    const tagBody = [...tpe1a, ...tpe1b]
+    const id3Header = [...asciiBytes('ID3'), 4, 0, 0, ...encodeSyncSafe(tagBody.length)]
+
+    const mpegHeader = [0xff, 0xfb, 0x90, 0x00]
+    const frame = new Uint8Array(417)
+    frame.set(mpegHeader, 0)
+    const fileBytes = new Uint8Array([...id3Header, ...tagBody, ...frame, ...frame])
+
+    const meta = await parseAudioMetadata(createMemoryReader(fileBytes), 'multi-tpe1.mp3')
+    expect(meta.artist).toBe('Fred again.., Skrillex')
   })
 
   it('parses MP4/M4A mvhd duration and ilst tags + cover artwork', async () => {
@@ -317,12 +355,12 @@ describe('binary audio metadata & duration parser', () => {
 })
 
 describe('semver comparison for GitHub updates', () => {
-  it('exposes current APP_VERSION 0.1.6 and compares semantic versions accurately', () => {
-    expect(APP_VERSION).toBe('0.1.6')
-    expect(compareSemver('v0.1.6', '0.1.5')).toBe(1)
+  it('exposes current APP_VERSION 0.1.7 and compares semantic versions accurately', () => {
+    expect(APP_VERSION).toBe('0.1.7')
+    expect(compareSemver('v0.1.7', '0.1.6')).toBe(1)
     expect(compareSemver('0.2.0', 'v0.1.9')).toBe(1)
     expect(compareSemver('1.0.0', '0.9.9')).toBe(1)
-    expect(compareSemver('v0.1.6', '0.1.6')).toBe(0)
-    expect(compareSemver('0.1.5', '0.1.6')).toBe(-1)
+    expect(compareSemver('v0.1.7', '0.1.7')).toBe(0)
+    expect(compareSemver('0.1.6', '0.1.7')).toBe(-1)
   })
 })
