@@ -11,6 +11,7 @@ import {
   View
 } from 'react-native'
 import { TrackRow } from '../components/TrackRow'
+import { WifiSyncImportModal } from '../components/WifiSyncImportModal'
 import { buildShuffleOrder } from '../shared/playbackOrder'
 import { useLibraryStore } from '../store/useLibraryStore'
 import { usePlayerStore } from '../store/usePlayerStore'
@@ -34,6 +35,7 @@ export function PlaylistsScreen() {
   const playTrack = usePlayerStore((s) => s.playTrack)
 
   const [newName, setNewName] = useState('')
+  const [importModalOpen, setImportModalOpen] = useState(false)
 
   const selectedPlaylist = playlists.find((p) => p.id === selectedPlaylistId) ?? null
 
@@ -163,8 +165,18 @@ export function PlaylistsScreen() {
   return (
     <View style={styles.root}>
       <View style={styles.header}>
-        <Text style={styles.screenTitle}>Playlists</Text>
-        <Text style={styles.screenSub}>{playlists.length} saved</Text>
+        <View style={styles.headerTitleCol}>
+          <Text style={styles.screenTitle}>Playlists</Text>
+          <Text style={styles.screenSub}>{playlists.length} saved</Text>
+        </View>
+
+        <Pressable
+          onPress={() => setImportModalOpen(true)}
+          style={({ pressed }) => [styles.importPillBtn, pressed && styles.pressed]}
+        >
+          <Ionicons name="wifi-outline" size={15} color={palette.glow} />
+          <Text style={styles.importPillText}>Import from PC</Text>
+        </Pressable>
       </View>
 
       <View style={styles.createRow}>
@@ -224,6 +236,15 @@ export function PlaylistsScreen() {
           </View>
         }
       />
+
+      <WifiSyncImportModal
+        visible={importModalOpen}
+        onClose={() => setImportModalOpen(false)}
+        onImported={(summary) => {
+          setImportModalOpen(false)
+          void selectPlaylist(summary.playlistId)
+        }}
+      />
     </View>
   )
 }
@@ -235,7 +256,32 @@ const styles = StyleSheet.create({
   header: {
     paddingHorizontal: 16,
     paddingTop: 10,
-    paddingBottom: 10
+    paddingBottom: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12
+  },
+  headerTitleCol: {
+    flex: 1,
+    minWidth: 0
+  },
+  importPillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderTopColor: THEME.glassHighlight,
+    backgroundColor: THEME.glass
+  },
+  importPillText: {
+    color: THEME.text,
+    fontSize: 12.5,
+    fontWeight: '600'
   },
   screenTitle: {
     color: THEME.text,

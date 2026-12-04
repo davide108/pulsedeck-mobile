@@ -341,6 +341,17 @@ export async function getTrackById(trackId: number): Promise<MobileTrack | null>
   return row ? mapTrackRow(row) : null
 }
 
+export async function getTrackByUri(uri: string): Promise<MobileTrack | null> {
+  const db = await getDb()
+  const row = await db.getFirstAsync<TrackRow>(
+    `SELECT ${TRACK_SELECT_COLUMNS}
+     FROM tracks
+     WHERE uri = ?`,
+    uri
+  )
+  return row ? mapTrackRow(row) : null
+}
+
 export async function upsertScannedTracks(items: TrackSeedInput[]): Promise<number> {
   if (items.length === 0) return 0
   const db = await getDb()
@@ -592,6 +603,61 @@ export async function removeTrackFromPlaylist(playlistId: number, trackId: numbe
     trackId
   )
   await db.runAsync('UPDATE playlists SET updated_at = ? WHERE id = ?', Date.now(), playlistId)
+}
+
+export async function setPlaylistTracksInOrder(
+  playlistId: number,
+  orderedTrackIds: number[]
+): Promise<void> {
+  const seen = new Set<number>()
+  const uniqueIds: number[] = []
+  for (const id of orderedTrackIds) {
+    if (!seen.has(id)) {
+      seen.add(id)
+      uniqueIds.push(id)
+    }
+  }
+
+  const db = await getDb()
+  const now = Date.now()
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    await txn.runAsync('DELETE FROM playlist_tracks WHERE playlist_id = ?', playlistId)
+    for (let i = 0; i < uniqueIds.length; i++) {
+      await txn.runAsync(
+        `INSERT INTO playlist_tracks (playlist_id, track_id, position, added_at)
+         VALUES (?, ?, ?, ?)`,
+        playlistId,
+        uniqueIds[i],
+        i,
+        now + i
+      )
+    }
+    await txn.runAsync('UPDATE playlists SET updated_at = ? WHERE id = ?', now, playlistId)
+  })
+}
+
+export async function markTracksLiked(orderedTrackIds: number[]): Promise<void> {
+  const seen = new Set<number>()
+  const uniqueIds: number[] = []
+  for (const id of orderedTrackIds) {
+    if (!seen.has(id)) {
+      seen.add(id)
+      uniqueIds.push(id)
+    }
+  }
+  if (uniqueIds.length === 0) return
+
+  const db = await getDb()
+  const now = Date.now()
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    for (let i = 0; i < uniqueIds.length; i++) {
+      await txn.runAsync(
+        'UPDATE tracks SET liked_at = COALESCE(liked_at, ?) WHERE id = ?',
+        now + (uniqueIds.length - i),
+        uniqueIds[i]
+      )
+    }
+  })
 }
 
 export async function getCachedLyrics(trackId: number): Promise<TrackLyrics | null> {

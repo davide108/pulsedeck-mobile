@@ -4,7 +4,7 @@
 
 A sleek, dark-first music player for **Android** — the lightweight mobile companion to [**PulseDeck**](https://github.com/davide108/pulsedeck) for desktop.
 
-Built for everyday offline listening on the go, with folder-based music importing, embedded album art and metadata support, **Liked Songs**, custom playlists, multi-artist browsing, synced lyrics, background playback, and built-in GitHub update checks.
+Built for everyday offline listening on the go, with folder-based music importing, **Wi-Fi Playlist Sync** from PulseDeck Desktop, embedded album art and metadata support, **Liked Songs**, custom playlists, multi-artist browsing, synced lyrics, background playback, and built-in GitHub update checks.
 
 ---
 
@@ -13,7 +13,7 @@ Built for everyday offline listening on the go, with folder-based music importin
 Download the latest `.apk` from the [**Releases**](https://github.com/davide108/pulsedeck-mobile/releases/latest) page:
 
 ### Android
-- **`PulseDeck-Mobile-v0.1.7.apk`** — Direct Android installer
+- **`PulseDeck-Mobile-v0.1.8.apk`** — Direct Android installer
 
 > **Android Installation Note:** Open the downloaded `.apk` on your phone. If prompted on first install, allow **Install unknown apps** for your browser or file manager, then tap **Install**.
 
@@ -34,6 +34,7 @@ Download the latest `.apk` from the [**Releases**](https://github.com/davide108/
 - **Clean Background & Lock-Screen Playback:** Keep listening with the screen off using Android notification and lock-screen media controls, dismiss playback anytime with the Mini-Player **`✕`** button, and close the app without leaving stuck notifications behind.
 
 ### Liked Songs, Playlists & Multi-Artist Browse
+- **Wi-Fi Playlist Sync (Import from PC):** Tap **Import from PC** on the **Playlists** tab to scan a QR code (or enter the Host address & 4-digit PIN / `/sync?token=...` link) from PulseDeck Desktop. Matches songs you already have on your phone and downloads only missing tracks and cover art for offline playback, preserving exact playlist order and **Liked Songs** status.
 - **Liked Songs (`♥`):** Tap the Heart button on any song row, the Mini-Player, Now Playing screen, or track menu to save favorites to the dedicated **Liked** tab.
 - **Custom Playlists:** Create playlists, add or remove tracks in two taps, and play or shuffle any playlist straight away.
 - **Smart Artist & Album Grouping:** Collaborations tagged with commas, ID3v2.3 slashes (`/`), semicolons (`;`), or ID3v2.4 null-separated multi-artist frames are automatically normalized and grouped under each artist in **Browse** while keeping artist names like `Tyler, The Creator`, `Earth, Wind & Fire`, and `AC/DC` intact.

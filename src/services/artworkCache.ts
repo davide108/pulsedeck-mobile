@@ -22,19 +22,34 @@ function getArtworkDir(): Directory {
   return dir
 }
 
-export async function saveEmbeddedArtwork(artwork: ArtworkInput | null | undefined): Promise<string | null> {
-  if (!artwork || artwork.data.length === 0) return null
+function resolveArtworkExtension(mimeType?: string | null): string {
+  const normalized = (mimeType ?? '').toLowerCase()
+  if (normalized.includes('png')) return 'png'
+  if (normalized.includes('webp')) return 'webp'
+  return 'jpg'
+}
+
+export async function saveArtworkBytes(
+  bytes: Uint8Array,
+  mimeType?: string | null
+): Promise<string | null> {
+  if (!bytes || bytes.length === 0) return null
   try {
-    const ext = artwork.mimeType === 'image/png' ? 'png' : 'jpg'
-    const name = `${fnv1a64Hex(artwork.data)}.${ext}`
+    const ext = resolveArtworkExtension(mimeType)
+    const name = `${fnv1a64Hex(bytes)}.${ext}`
     const target = new File(getArtworkDir(), name)
     if (!target.exists) {
-      await target.write(artwork.data)
+      await target.write(bytes)
     }
     return target.uri
   } catch {
     return null
   }
+}
+
+export async function saveEmbeddedArtwork(artwork: ArtworkInput | null | undefined): Promise<string | null> {
+  if (!artwork || artwork.data.length === 0) return null
+  return saveArtworkBytes(artwork.data, artwork.mimeType)
 }
 
 export async function cacheFolderCoverFile(sourceFile: File): Promise<string | null> {

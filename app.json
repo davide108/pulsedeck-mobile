@@ -2,7 +2,7 @@
   "expo": {
     "name": "PulseDeck",
     "slug": "pulsedeck-mobile",
-    "version": "0.1.7",
+    "version": "0.1.8",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -18,7 +18,10 @@
       "infoPlist": {
         "UIBackgroundModes": [
           "audio"
-        ]
+        ],
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        }
       }
     },
     "android": {
@@ -46,8 +49,17 @@
           "microphonePermission": false
         }
       ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow PulseDeck to use the camera to scan Wi-Fi Playlist Sync QR codes.",
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
+        }
+      ],
       "expo-sqlite",
-      "./plugins/withStopAudioServiceOnTaskRemoved"
+      "./plugins/withStopAudioServiceOnTaskRemoved",
+      "./plugins/withLocalNetworkCleartext"
     ]
   }
 }
