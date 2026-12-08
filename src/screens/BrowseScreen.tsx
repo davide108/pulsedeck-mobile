@@ -13,7 +13,7 @@ import { buildShuffleOrder } from '../shared/playbackOrder'
 import type { MobileTrack } from '../shared/types'
 import { useLibraryStore } from '../store/useLibraryStore'
 import { usePlayerStore } from '../store/usePlayerStore'
-import { THEME } from '../theme/colors'
+import { RADIUS, THEME, TYPE } from '../theme/colors'
 
 interface GroupItem {
   key: string
@@ -197,9 +197,12 @@ export function BrowseScreen() {
     <View style={styles.root}>
       <View style={styles.header}>
         <Text style={styles.screenTitle}>Browse</Text>
-        <View style={styles.segmented}>
+        <View style={styles.segmented} accessibilityRole="tablist">
           <Pressable
             onPress={() => setBrowseSubTab('artists')}
+            accessibilityRole="tab"
+            accessibilityLabel={`Artists, ${artistGroups.length}`}
+            accessibilityState={{ selected: subTab === 'artists' }}
             style={[
               styles.segBtn,
               subTab === 'artists' && {
@@ -214,6 +217,9 @@ export function BrowseScreen() {
           </Pressable>
           <Pressable
             onPress={() => setBrowseSubTab('albums')}
+            accessibilityRole="tab"
+            accessibilityLabel={`Albums, ${albumGroups.length}`}
+            accessibilityState={{ selected: subTab === 'albums' }}
             style={[
               styles.segBtn,
               subTab === 'albums' && {
@@ -233,28 +239,33 @@ export function BrowseScreen() {
         data={listData}
         keyExtractor={(item) => item.key}
         renderItem={({ item }) => (
-          <Pressable
-            onPress={() =>
-              subTab === 'artists' ? selectArtist(item.name) : selectAlbum(item.name)
-            }
-            style={({ pressed }) => [styles.groupRow, pressed && styles.pressed]}
-          >
-            <ArtworkThumb
-              artworkUri={item.artworkUri}
-              seed={item.name}
-              size={48}
-              radius={subTab === 'artists' ? 24 : 12}
-            />
-            <View style={styles.groupMeta}>
-              <Text numberOfLines={1} style={styles.groupName}>
-                {item.name}
-              </Text>
-              <Text style={styles.groupCount}>
-                {item.tracks.length} track{item.tracks.length === 1 ? '' : 's'}
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={THEME.textDim} />
-          </Pressable>
+          <View style={styles.groupOuter}>
+            <Pressable
+              onPress={() =>
+                subTab === 'artists' ? selectArtist(item.name) : selectAlbum(item.name)
+              }
+              accessibilityRole="button"
+              accessibilityLabel={`${item.name}, ${item.tracks.length} track${item.tracks.length === 1 ? '' : 's'}`}
+              style={({ pressed }) => [styles.groupRow, pressed && styles.groupRowPressed]}
+            >
+              <ArtworkThumb
+                artworkUri={item.artworkUri}
+                seed={item.name}
+                size={48}
+                radius={subTab === 'artists' ? 24 : RADIUS.sm}
+              />
+              <View style={styles.groupMeta}>
+                <Text numberOfLines={1} style={styles.groupName}>
+                  {item.name}
+                </Text>
+                <Text style={styles.groupCount}>
+                  {item.tracks.length} track{item.tracks.length === 1 ? '' : 's'}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={THEME.textDim} />
+            </Pressable>
+            <View style={styles.groupDivider} />
+          </View>
         )}
         contentContainerStyle={styles.listContent}
         ListEmptyComponent={
@@ -279,45 +290,53 @@ const styles = StyleSheet.create({
   },
   screenTitle: {
     color: THEME.text,
-    fontSize: 24,
-    fontWeight: '800'
+    ...TYPE.display
   },
   segmented: {
     flexDirection: 'row',
-    borderRadius: 15,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: THEME.border,
     borderTopColor: THEME.glassHighlight,
     backgroundColor: THEME.glass,
-    padding: 3,
+    padding: 4,
     gap: 4
   },
   segBtn: {
     flex: 1,
-    paddingVertical: 8,
+    minHeight: 40,
+    justifyContent: 'center',
     alignItems: 'center',
-    borderRadius: 12,
+    borderRadius: RADIUS.sm,
     borderWidth: 1,
     borderColor: 'transparent'
   },
   segText: {
     color: THEME.textMuted,
     fontSize: 13,
-    fontWeight: '700'
+    fontWeight: '700',
+    fontVariant: ['tabular-nums']
+  },
+  groupOuter: {
+    marginHorizontal: 10
   },
   groupRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    marginHorizontal: 12,
-    marginVertical: 3.5,
-    borderRadius: 15,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.065)',
-    borderTopColor: 'rgba(255, 255, 255, 0.11)',
-    backgroundColor: THEME.glassPanel
+    minHeight: 64,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    borderRadius: RADIUS.md
+  },
+  groupRowPressed: {
+    backgroundColor: THEME.glassPanelPressed
+  },
+  groupDivider: {
+    height: StyleSheet.hairlineWidth,
+    marginLeft: 70,
+    marginRight: 10,
+    backgroundColor: THEME.divider
   },
   pressed: {
     opacity: 0.75

@@ -15,7 +15,7 @@ import { WifiSyncImportModal } from '../components/WifiSyncImportModal'
 import { buildShuffleOrder } from '../shared/playbackOrder'
 import { useLibraryStore } from '../store/useLibraryStore'
 import { usePlayerStore } from '../store/usePlayerStore'
-import { THEME } from '../theme/colors'
+import { RADIUS, THEME, TYPE } from '../theme/colors'
 
 export function PlaylistsScreen() {
   const playlists = useLibraryStore((s) => s.playlists)
@@ -130,24 +130,18 @@ export function PlaylistsScreen() {
           data={playlistTracks}
           keyExtractor={(item) => String(item.id)}
           renderItem={({ item }) => (
-            <View>
-              <TrackRow
-                track={item}
-                isActive={item.id === activeTrackId}
-                isPlaying={item.id === activeTrackId && isPlaying}
-                accentPreset={accentPreset}
-                palette={palette}
-                onPress={() => void playTrack(item, playlistTracks)}
-                onToggleLike={() => void toggleTrackLike(item.id)}
-                onMorePress={() => setActionTrack(item)}
-              />
-              <Pressable
-                onPress={() => void removeTrackFromPlaylist(selectedPlaylist.id, item.id)}
-                style={styles.removeChip}
-              >
-                <Text style={styles.removeChipText}>Remove from playlist</Text>
-              </Pressable>
-            </View>
+            <TrackRow
+              track={item}
+              isActive={item.id === activeTrackId}
+              isPlaying={item.id === activeTrackId && isPlaying}
+              accentPreset={accentPreset}
+              palette={palette}
+              onPress={() => void playTrack(item, playlistTracks)}
+              onToggleLike={() => void toggleTrackLike(item.id)}
+              onRemovePress={() => void removeTrackFromPlaylist(selectedPlaylist.id, item.id)}
+              removeAccessibilityLabel={`Remove ${item.title} from ${selectedPlaylist.name}`}
+              onMorePress={() => setActionTrack(item)}
+            />
           )}
           contentContainerStyle={styles.listContent}
           ListEmptyComponent={
@@ -172,6 +166,9 @@ export function PlaylistsScreen() {
 
         <Pressable
           onPress={() => setImportModalOpen(true)}
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel="Import playlist from PC over Wi-Fi"
           style={({ pressed }) => [styles.importPillBtn, pressed && styles.pressed]}
         >
           <Ionicons name="wifi-outline" size={15} color={palette.glow} />
@@ -190,13 +187,15 @@ export function PlaylistsScreen() {
         />
         <Pressable
           onPress={() => void handleCreate()}
+          accessibilityRole="button"
+          accessibilityLabel="Create playlist"
           style={({ pressed }) => [
             styles.createBtn,
             { backgroundColor: palette.primary },
             pressed && styles.pressed
           ]}
         >
-          <Ionicons name="add" size={20} color="#FFFFFF" />
+          <Ionicons name="add" size={22} color="#FFFFFF" />
         </Pressable>
       </View>
 
@@ -204,28 +203,33 @@ export function PlaylistsScreen() {
         data={playlists}
         keyExtractor={(item) => String(item.id)}
         renderItem={({ item }) => (
-          <Pressable
-            onPress={() => void selectPlaylist(item.id)}
-            style={({ pressed }) => [styles.playlistRow, pressed && styles.pressed]}
-          >
-            <View
-              style={[
-                styles.playlistIcon,
-                { backgroundColor: palette.softBg, borderColor: palette.border }
-              ]}
+          <View style={styles.playlistOuter}>
+            <Pressable
+              onPress={() => void selectPlaylist(item.id)}
+              accessibilityRole="button"
+              accessibilityLabel={`${item.name}, ${item.trackCount} track${item.trackCount === 1 ? '' : 's'}`}
+              style={({ pressed }) => [styles.playlistRow, pressed && styles.playlistRowPressed]}
             >
-              <Ionicons name="musical-notes" size={20} color={palette.glow} />
-            </View>
-            <View style={styles.playlistMeta}>
-              <Text numberOfLines={1} style={styles.playlistName}>
-                {item.name}
-              </Text>
-              <Text style={styles.playlistCount}>
-                {item.trackCount} track{item.trackCount === 1 ? '' : 's'}
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={THEME.textDim} />
-          </Pressable>
+              <View
+                style={[
+                  styles.playlistIcon,
+                  { backgroundColor: palette.softBg, borderColor: palette.border }
+                ]}
+              >
+                <Ionicons name="musical-notes" size={20} color={palette.glow} />
+              </View>
+              <View style={styles.playlistMeta}>
+                <Text numberOfLines={1} style={styles.playlistName}>
+                  {item.name}
+                </Text>
+                <Text style={styles.playlistCount}>
+                  {item.trackCount} track{item.trackCount === 1 ? '' : 's'}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={THEME.textDim} />
+            </Pressable>
+            <View style={styles.playlistDivider} />
+          </View>
         )}
         contentContainerStyle={styles.listContent}
         ListEmptyComponent={
@@ -285,23 +289,24 @@ const styles = StyleSheet.create({
   },
   screenTitle: {
     color: THEME.text,
-    fontSize: 24,
-    fontWeight: '800'
+    ...TYPE.display
   },
   screenSub: {
     color: THEME.textMuted,
     fontSize: 12.5,
-    marginTop: 2
+    marginTop: 2,
+    fontVariant: ['tabular-nums']
   },
   createRow: {
     flexDirection: 'row',
     gap: 8,
-    marginHorizontal: 14,
+    marginHorizontal: 16,
     marginBottom: 12
   },
   input: {
     flex: 1,
-    borderRadius: 15,
+    minHeight: 46,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: THEME.border,
     borderTopColor: THEME.glassHighlight,
@@ -309,26 +314,35 @@ const styles = StyleSheet.create({
     color: THEME.text,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    fontSize: 13.5
+    fontSize: 14
   },
   createBtn: {
-    width: 44,
-    borderRadius: 15,
+    width: 48,
+    minHeight: 46,
+    borderRadius: RADIUS.md,
     alignItems: 'center',
     justifyContent: 'center'
+  },
+  playlistOuter: {
+    marginHorizontal: 10
   },
   playlistRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    marginHorizontal: 12,
-    marginVertical: 4,
-    padding: 10,
-    borderRadius: 15,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.065)',
-    borderTopColor: 'rgba(255, 255, 255, 0.11)',
-    backgroundColor: THEME.glassPanel
+    minHeight: 64,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    borderRadius: RADIUS.md
+  },
+  playlistRowPressed: {
+    backgroundColor: THEME.glassPanelPressed
+  },
+  playlistDivider: {
+    height: StyleSheet.hairlineWidth,
+    marginLeft: 68,
+    marginRight: 10,
+    backgroundColor: THEME.divider
   },
   pressed: {
     opacity: 0.75
@@ -421,16 +435,8 @@ const styles = StyleSheet.create({
   playlistSub: {
     color: THEME.textMuted,
     fontSize: 12.5,
-    marginTop: 2
-  },
-  removeChip: {
-    alignSelf: 'flex-end',
-    marginRight: 18,
-    marginBottom: 6
-  },
-  removeChipText: {
-    color: THEME.textDim,
-    fontSize: 11.5
+    marginTop: 2,
+    fontVariant: ['tabular-nums']
   },
   listContent: {
     paddingBottom: 20

@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons'
 import { LinearGradient } from 'expo-linear-gradient'
+import { memo } from 'react'
 import { Image, StyleSheet, View } from 'react-native'
 
 const GRADIENT_POOL: ReadonlyArray<[string, string]> = [
@@ -27,7 +28,7 @@ interface ArtworkThumbProps {
   iconSize?: number
 }
 
-export function ArtworkThumb({
+export const ArtworkThumb = memo(function ArtworkThumb({
   artworkUri,
   seed,
   size,
@@ -62,7 +63,7 @@ export function ArtworkThumb({
       </View>
     </LinearGradient>
   )
-}
+})
 
 const styles = StyleSheet.create({
   image: {

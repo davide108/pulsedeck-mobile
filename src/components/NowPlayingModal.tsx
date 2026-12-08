@@ -25,6 +25,7 @@ import {
   type ViewStyle
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { useReducedMotion } from '../hooks/useReducedMotion'
 import { parseArtistList } from '../shared/artists'
 import { formatDuration } from '../shared/format'
 import { findActiveLyricIndex, parseLrc } from '../shared/lrcParser'
@@ -46,7 +47,9 @@ interface SpringPressButtonProps {
   style?: StyleProp<ViewStyle>
   hitSlop?: number
   accessibilityLabel?: string
+  accessibilitySelected?: boolean
   pulseTrigger?: boolean
+  reducedMotion?: boolean
   children: ReactNode
 }
 
@@ -55,7 +58,9 @@ function SpringPressButton({
   style,
   hitSlop = 10,
   accessibilityLabel,
+  accessibilitySelected,
   pulseTrigger,
+  reducedMotion = false,
   children
 }: SpringPressButtonProps) {
   const scale = useRef(new Animated.Value(1)).current
@@ -64,7 +69,7 @@ function SpringPressButton({
   useEffect(() => {
     if (pulseTrigger !== undefined && pulseTrigger !== prevPulse.current) {
       prevPulse.current = pulseTrigger
-      if (pulseTrigger) {
+      if (pulseTrigger && !reducedMotion) {
         Animated.sequence([
           Animated.spring(scale, {
             toValue: 1.28,
@@ -81,9 +86,10 @@ function SpringPressButton({
         ]).start()
       }
     }
-  }, [pulseTrigger, scale])
+  }, [pulseTrigger, reducedMotion, scale])
 
   const handlePressIn = () => {
+    if (reducedMotion) return
     Animated.spring(scale, {
       toValue: 0.84,
       useNativeDriver: true,
@@ -93,6 +99,7 @@ function SpringPressButton({
   }
 
   const handlePressOut = () => {
+    if (reducedMotion) return
     Animated.spring(scale, {
       toValue: 1,
       useNativeDriver: true,
@@ -107,7 +114,11 @@ function SpringPressButton({
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
       hitSlop={hitSlop}
+      accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
+      accessibilityState={
+        accessibilitySelected !== undefined ? { selected: accessibilitySelected } : undefined
+      }
     >
       <Animated.View style={[style, { transform: [{ scale }] }]}>
         {children}
@@ -118,6 +129,7 @@ function SpringPressButton({
 
 export function NowPlayingModal() {
   const { height: windowHeight } = useWindowDimensions()
+  const reducedMotion = useReducedMotion()
 
   const open = usePlayerStore((s) => s.nowPlayingOpen)
   const viewMode = usePlayerStore((s) => s.nowPlayingView)
@@ -186,6 +198,12 @@ export function NowPlayingModal() {
   }, [open, viewMode, measureSeekBar])
 
   useEffect(() => {
+    if (reducedMotion) {
+      artworkScaleAnim.setValue(1)
+      playRadiusAnim.setValue(isPlaying ? 20 : 34)
+      return
+    }
+
     Animated.spring(artworkScaleAnim, {
       toValue: isPlaying ? 1 : 0.9,
       useNativeDriver: true,
@@ -199,7 +217,7 @@ export function NowPlayingModal() {
       speed: 18,
       bounciness: 8
     }).start()
-  }, [isPlaying, artworkScaleAnim, playRadiusAnim])
+  }, [isPlaying, reducedMotion, artworkScaleAnim, playRadiusAnim])
 
   const parsedLines = useMemo(() => {
     if (!lyricsState.record?.syncedLyrics) return []
@@ -304,6 +322,7 @@ export function NowPlayingModal() {
   }
 
   const handlePlayPressIn = () => {
+    if (reducedMotion) return
     Animated.spring(playScaleAnim, {
       toValue: 0.88,
       useNativeDriver: true,
@@ -313,6 +332,7 @@ export function NowPlayingModal() {
   }
 
   const handlePlayPressOut = () => {
+    if (reducedMotion) return
     Animated.spring(playScaleAnim, {
       toValue: 1,
       useNativeDriver: true,
@@ -670,7 +690,7 @@ export function NowPlayingModal() {
                 <Ionicons name="chevron-down" size={23} color={THEME.text} />
               </SpringPressButton>
 
-              <View style={styles.segmented}>
+              <View style={styles.segmented} accessibilityRole="tablist">
                 {(
                   [
                     { id: 'artwork', label: 'Player' },
@@ -682,6 +702,9 @@ export function NowPlayingModal() {
                     <Pressable
                       key={seg.id}
                       onPress={() => setNowPlayingOpen(true, seg.id)}
+                      accessibilityRole="tab"
+                      accessibilityLabel={seg.label}
+                      accessibilityState={{ selected: active }}
                       style={[
                         styles.segmentBtn,
                         active && {

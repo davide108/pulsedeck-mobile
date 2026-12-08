@@ -400,9 +400,9 @@ const styles = StyleSheet.create({
     marginTop: 1
   },
   closeBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     backgroundColor: THEME.glassPanel,
     borderWidth: 1,
     borderColor: THEME.border,

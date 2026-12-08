@@ -348,7 +348,9 @@ export function WifiSyncImportModal({
               {step !== 'importing' && (
                 <Pressable
                   onPress={handleClose}
-                  hitSlop={10}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Close Wi-Fi import"
                   style={({ pressed }) => [styles.closeBtn, pressed && styles.pressed]}
                 >
                   <Ionicons name="close" size={19} color={THEME.textMuted} />
@@ -843,9 +845,9 @@ const styles = StyleSheet.create({
     marginTop: 2
   },
   closeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     backgroundColor: THEME.glassPanel,
     borderWidth: 1,
     borderColor: THEME.border,

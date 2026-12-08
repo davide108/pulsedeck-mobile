@@ -15,7 +15,7 @@ import { buildShuffleOrder } from '../shared/playbackOrder'
 import type { TrackSortBy } from '../shared/types'
 import { useLibraryStore } from '../store/useLibraryStore'
 import { usePlayerStore } from '../store/usePlayerStore'
-import { THEME } from '../theme/colors'
+import { THEME, TYPE } from '../theme/colors'
 
 const SORT_OPTIONS: ReadonlyArray<{ id: TrackSortBy; label: string }> = [
   { id: 'title', label: 'Title' },
@@ -109,6 +109,9 @@ export function SongsScreen() {
         <View style={styles.headerActions}>
           <Pressable
             onPress={() => setFoldersModalOpen(true)}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel="Manage music folders"
             style={({ pressed }) => [styles.pillBtnSecondary, pressed && styles.pressed]}
           >
             <Ionicons name="folder-open-outline" size={14} color={palette.glow} />
@@ -118,6 +121,9 @@ export function SongsScreen() {
             <>
               <Pressable
                 onPress={handlePlayAll}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel="Play all songs"
                 style={({ pressed }) => [
                   styles.pillBtn,
                   { backgroundColor: palette.primary },
@@ -129,6 +135,9 @@ export function SongsScreen() {
               </Pressable>
               <Pressable
                 onPress={handleShufflePlay}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel="Shuffle all songs"
                 style={({ pressed }) => [styles.iconPillBtn, pressed && styles.pressed]}
               >
                 <Ionicons name="shuffle" size={15} color={palette.glow} />
@@ -169,6 +178,10 @@ export function SongsScreen() {
               <Pressable
                 key={opt.id}
                 onPress={() => setSort(opt.id)}
+                hitSlop={4}
+                accessibilityRole="button"
+                accessibilityLabel={`Sort by ${opt.label}`}
+                accessibilityState={{ selected: active }}
                 style={({ pressed }) => [
                   styles.sortChip,
                   active && {
@@ -290,8 +303,7 @@ const styles = StyleSheet.create({
   },
   screenTitle: {
     color: THEME.text,
-    fontSize: 24,
-    fontWeight: '800'
+    ...TYPE.display
   },
   screenSub: {
     color: THEME.textMuted,

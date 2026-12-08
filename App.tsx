@@ -17,7 +17,7 @@ import { SongsScreen } from './src/screens/SongsScreen'
 import type { LibraryTab } from './src/shared/types'
 import { useLibraryStore } from './src/store/useLibraryStore'
 import { usePlayerStore } from './src/store/usePlayerStore'
-import { THEME } from './src/theme/colors'
+import { RADIUS, THEME } from './src/theme/colors'
 
 const TAB_ITEMS: ReadonlyArray<{
   id: LibraryTab
@@ -138,17 +138,20 @@ export default function App() {
 
         <MiniPlayerBar />
 
-        <View style={styles.tabBar}>
+        <View style={styles.tabBar} accessibilityRole="tablist">
           {TAB_ITEMS.map((tab) => {
             const active = activeTab === tab.id
             const activeColor = tab.id === 'liked' ? THEME.rose : palette.glow
             const activeBg = tab.id === 'liked' ? THEME.roseSoft : palette.softBg
             const activeBorder =
-              tab.id === 'liked' ? 'rgba(244, 63, 94, 0.35)' : palette.border
+              tab.id === 'liked' ? THEME.roseBorder : palette.border
             return (
               <Pressable
                 key={tab.id}
                 onPress={() => setActiveTab(tab.id)}
+                accessibilityRole="tab"
+                accessibilityLabel={tab.label}
+                accessibilityState={{ selected: active }}
                 style={({ pressed }) => [
                   styles.tabBtn,
                   active && {
@@ -160,10 +163,11 @@ export default function App() {
               >
                 <Ionicons
                   name={active ? tab.activeIcon : tab.icon}
-                  size={20}
+                  size={21}
                   color={active ? activeColor : THEME.textDim}
                 />
                 <Text
+                  numberOfLines={1}
                   style={[
                     styles.tabLabel,
                     { color: active ? activeColor : THEME.textDim }
@@ -218,32 +222,33 @@ const styles = StyleSheet.create({
   },
   tabBar: {
     flexDirection: 'row',
-    marginHorizontal: 10,
+    marginHorizontal: 12,
     marginBottom: 8,
-    borderRadius: 20,
+    borderRadius: 22,
     borderWidth: 1,
     borderColor: THEME.border,
     borderTopColor: THEME.glassHighlight,
     backgroundColor: THEME.glassTabBar,
-    paddingVertical: 5,
-    paddingHorizontal: 5,
-    gap: 3
+    paddingVertical: 6,
+    paddingHorizontal: 6,
+    gap: 4
   },
   tabBtn: {
     flex: 1,
+    minHeight: 50,
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 6,
-    borderRadius: 15,
+    borderRadius: RADIUS.md + 2,
     borderWidth: 1,
     borderColor: 'transparent',
-    gap: 2
+    gap: 3
   },
   tabPressed: {
     opacity: 0.78
   },
   tabLabel: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: '600'
   }
 })

@@ -16,7 +16,7 @@ import { APP_VERSION } from '../shared/semver'
 import { ACCENT_PRESETS, type AccentPresetId } from '../shared/types'
 import { useLibraryStore } from '../store/useLibraryStore'
 import { usePlayerStore } from '../store/usePlayerStore'
-import { THEME } from '../theme/colors'
+import { RADIUS, THEME, TYPE } from '../theme/colors'
 
 const PRESET_LIST = Object.values(ACCENT_PRESETS)
 
@@ -79,8 +79,11 @@ export function SettingsScreen() {
 
         {folders.length > 0 && (
           <View style={styles.folderList}>
-            {folders.map((folder) => (
-              <View key={folder.id} style={styles.folderRow}>
+            {folders.map((folder, idx) => (
+              <View
+                key={folder.id}
+                style={[styles.folderRow, idx === folders.length - 1 && styles.folderRowLast]}
+              >
                 <Ionicons name="folder" size={18} color={palette.glow} />
                 <View style={styles.folderMeta}>
                   <Text numberOfLines={1} style={styles.folderName}>
@@ -93,9 +96,12 @@ export function SettingsScreen() {
                 </View>
                 <Pressable
                   onPress={() => confirmRemoveFolder(folder.id, folder.name)}
-                  hitSlop={8}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove folder ${folder.name}`}
+                  style={({ pressed }) => [styles.iconActionBtn, pressed && styles.pressed]}
                 >
-                  <Ionicons name="trash-outline" size={17} color={THEME.danger} />
+                  <Ionicons name="trash-outline" size={18} color={THEME.danger} />
                 </Pressable>
               </View>
             ))}
@@ -142,6 +148,7 @@ export function SettingsScreen() {
           <Switch
             value={skipShortClips}
             onValueChange={setSkipShortClips}
+            accessibilityLabel="Skip clips shorter than 15 seconds"
             trackColor={{ false: '#2A2F42', true: palette.primary }}
             thumbColor="#FFFFFF"
           />
@@ -155,7 +162,7 @@ export function SettingsScreen() {
           <Text style={styles.versionPill}>v{APP_VERSION}</Text>
         </View>
         <Text style={styles.cardDesc}>
-          Checks GitHub Releases (`davide108/pulsedeck-mobile`) for newer Android APKs.
+          Checks GitHub Releases (davide108/pulsedeck-mobile) for newer Android APKs.
         </Text>
 
         {updateState.message && (
@@ -326,16 +333,18 @@ export function SettingsScreen() {
       {/* Stats */}
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Library Overview</Text>
-        <View style={styles.statsGrid}>
-          <View style={styles.statBox}>
+        <View style={styles.statsStrip}>
+          <View style={styles.statCell}>
             <Text style={styles.statVal}>{tracks.length}</Text>
             <Text style={styles.statLbl}>Songs</Text>
           </View>
-          <View style={styles.statBox}>
+          <View style={styles.statDivider} />
+          <View style={styles.statCell}>
             <Text style={[styles.statVal, { color: THEME.rose }]}>{likedCount}</Text>
             <Text style={styles.statLbl}>Liked</Text>
           </View>
-          <View style={styles.statBox}>
+          <View style={styles.statDivider} />
+          <View style={styles.statCell}>
             <Text style={[styles.statVal, { color: palette.glow }]}>{playlists.length}</Text>
             <Text style={styles.statLbl}>Playlists</Text>
           </View>
@@ -356,17 +365,17 @@ const styles = StyleSheet.create({
   },
   screenTitle: {
     color: THEME.text,
-    fontSize: 24,
-    fontWeight: '800'
+    ...TYPE.display
   },
   screenSub: {
     color: THEME.textMuted,
     fontSize: 12.5,
     marginTop: -10,
-    marginBottom: 4
+    marginBottom: 4,
+    fontVariant: ['tabular-nums']
   },
   card: {
-    borderRadius: 18,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
     borderColor: THEME.border,
     borderTopColor: THEME.glassHighlight,
@@ -376,30 +385,37 @@ const styles = StyleSheet.create({
   },
   cardTitle: {
     color: THEME.text,
-    fontSize: 16,
-    fontWeight: '700'
+    ...TYPE.title
   },
   cardDesc: {
     color: THEME.textMuted,
-    fontSize: 12.5,
-    lineHeight: 18
+    fontSize: 13,
+    lineHeight: 19
   },
   pressed: {
     opacity: 0.78
   },
   folderList: {
-    gap: 8
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: THEME.divider
   },
   folderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    padding: 10,
-    borderRadius: 13,
-    borderWidth: 1,
-    borderColor: THEME.border,
-    borderTopColor: THEME.glassHighlight,
-    backgroundColor: THEME.glassPanel
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: THEME.divider
+  },
+  folderRowLast: {
+    borderBottomWidth: 0
+  },
+  iconActionBtn: {
+    width: 38,
+    height: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: RADIUS.sm
   },
   folderMeta: {
     flex: 1,
@@ -496,12 +512,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
+    minHeight: 48,
     paddingVertical: 12,
-    borderRadius: 13
+    borderRadius: RADIUS.md
   },
   primaryBtnText: {
     color: '#FFFFFF',
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: '700'
   },
   secondaryBtn: {
@@ -509,8 +526,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
+    minHeight: 46,
     paddingVertical: 11,
-    borderRadius: 13,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: THEME.border,
     borderTopColor: THEME.glassHighlight,
@@ -575,29 +593,32 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600'
   },
-  statsGrid: {
+  statsStrip: {
     flexDirection: 'row',
-    gap: 10
+    alignItems: 'center',
+    paddingTop: 6,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: THEME.divider
   },
-  statBox: {
+  statCell: {
     flex: 1,
-    paddingVertical: 12,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: THEME.border,
-    borderTopColor: THEME.glassHighlight,
-    backgroundColor: THEME.glassPanel,
+    paddingVertical: 8,
     alignItems: 'center'
+  },
+  statDivider: {
+    width: StyleSheet.hairlineWidth,
+    height: 30,
+    backgroundColor: THEME.divider
   },
   statVal: {
     color: THEME.text,
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: '800',
     fontVariant: ['tabular-nums']
   },
   statLbl: {
     color: THEME.textMuted,
-    fontSize: 11.5,
+    fontSize: 12,
     marginTop: 2
   }
 })

@@ -11,9 +11,10 @@ import {
   type StyleProp,
   type ViewStyle
 } from 'react-native'
+import { useReducedMotion } from '../hooks/useReducedMotion'
 import { useLibraryStore } from '../store/useLibraryStore'
 import { usePlayerStore } from '../store/usePlayerStore'
-import { THEME } from '../theme/colors'
+import { RADIUS, THEME } from '../theme/colors'
 import { ArtworkThumb } from './ArtworkThumb'
 
 interface SpringActionButtonProps {
@@ -21,6 +22,7 @@ interface SpringActionButtonProps {
   style?: StyleProp<ViewStyle>
   accessibilityLabel?: string
   pulseTrigger?: boolean
+  reducedMotion?: boolean
   children: ReactNode
 }
 
@@ -29,6 +31,7 @@ function SpringActionButton({
   style,
   accessibilityLabel,
   pulseTrigger,
+  reducedMotion = false,
   children
 }: SpringActionButtonProps) {
   const scale = useRef(new Animated.Value(1)).current
@@ -37,7 +40,7 @@ function SpringActionButton({
   useEffect(() => {
     if (pulseTrigger !== undefined && pulseTrigger !== prevPulse.current) {
       prevPulse.current = pulseTrigger
-      if (pulseTrigger) {
+      if (pulseTrigger && !reducedMotion) {
         Animated.sequence([
           Animated.spring(scale, {
             toValue: 1.24,
@@ -54,11 +57,12 @@ function SpringActionButton({
         ]).start()
       }
     }
-  }, [pulseTrigger, scale])
+  }, [pulseTrigger, reducedMotion, scale])
 
   const handlePressIn = () => {
+    if (reducedMotion) return
     Animated.spring(scale, {
-      toValue: 0.84,
+      toValue: 0.86,
       useNativeDriver: true,
       speed: 45,
       bounciness: 6
@@ -66,6 +70,7 @@ function SpringActionButton({
   }
 
   const handlePressOut = () => {
+    if (reducedMotion) return
     Animated.spring(scale, {
       toValue: 1,
       useNativeDriver: true,
@@ -79,7 +84,8 @@ function SpringActionButton({
       onPress={onPress}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
-      hitSlop={8}
+      hitSlop={6}
+      accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
     >
       <Animated.View style={[style, { transform: [{ scale }] }]}>
@@ -100,6 +106,7 @@ export function MiniPlayerBar() {
   const stopPlayback = usePlayerStore((s) => s.stopPlayback)
   const setNowPlayingOpen = usePlayerStore((s) => s.setNowPlayingOpen)
   const toggleTrackLike = useLibraryStore((s) => s.toggleTrackLike)
+  const reducedMotion = useReducedMotion()
 
   const cardScale = useRef(new Animated.Value(1)).current
 
@@ -109,6 +116,7 @@ export function MiniPlayerBar() {
   const progressPct = totalSec > 0 ? Math.min(100, Math.max(0, (currentTime / totalSec) * 100)) : 0
 
   const handleCardPressIn = () => {
+    if (reducedMotion) return
     Animated.spring(cardScale, {
       toValue: 0.985,
       useNativeDriver: true,
@@ -118,6 +126,7 @@ export function MiniPlayerBar() {
   }
 
   const handleCardPressOut = () => {
+    if (reducedMotion) return
     Animated.spring(cardScale, {
       toValue: 1,
       useNativeDriver: true,
@@ -133,6 +142,8 @@ export function MiniPlayerBar() {
           onPress={() => setNowPlayingOpen(true)}
           onPressIn={handleCardPressIn}
           onPressOut={handleCardPressOut}
+          accessibilityRole="button"
+          accessibilityLabel={`Now playing ${activeTrack.title} by ${activeTrack.artist}. Tap to open player`}
           style={[
             styles.card,
             {
@@ -182,6 +193,7 @@ export function MiniPlayerBar() {
                   void toggleTrackLike(activeTrack.id)
                 }}
                 pulseTrigger={activeTrack.isLiked}
+                reducedMotion={reducedMotion}
                 accessibilityLabel={activeTrack.isLiked ? 'Unlike song' : 'Like song'}
                 style={styles.btn}
               >
@@ -197,6 +209,7 @@ export function MiniPlayerBar() {
                   e.stopPropagation()
                   void togglePlayPause()
                 }}
+                reducedMotion={reducedMotion}
                 accessibilityLabel={isPlaying ? 'Pause' : 'Play'}
                 style={[
                   styles.playBtn,
@@ -208,7 +221,7 @@ export function MiniPlayerBar() {
               >
                 <Ionicons
                   name={isPlaying ? 'pause' : 'play'}
-                  size={17}
+                  size={18}
                   color="#FFFFFF"
                   style={isPlaying ? undefined : { marginLeft: 2 }}
                 />
@@ -219,6 +232,7 @@ export function MiniPlayerBar() {
                   e.stopPropagation()
                   void skipNext('manual-next')
                 }}
+                reducedMotion={reducedMotion}
                 accessibilityLabel="Next track"
                 style={styles.btn}
               >
@@ -230,6 +244,7 @@ export function MiniPlayerBar() {
                   e.stopPropagation()
                   void stopPlayback()
                 }}
+                reducedMotion={reducedMotion}
                 accessibilityLabel="Stop playback and dismiss player"
                 style={styles.btn}
               >
@@ -254,14 +269,14 @@ export function MiniPlayerBar() {
 
 const styles = StyleSheet.create({
   wrapper: {
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     paddingBottom: 6,
     backgroundColor: 'transparent'
   },
   card: {
-    borderRadius: 16,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
-    backgroundColor: 'rgba(15, 18, 29, 0.82)',
+    backgroundColor: THEME.glassElevated,
     overflow: 'hidden',
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.24,
@@ -274,7 +289,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.16)'
+    backgroundColor: THEME.glassHighlight
   },
   content: {
     flexDirection: 'row',
@@ -294,37 +309,36 @@ const styles = StyleSheet.create({
   },
   artist: {
     color: THEME.textMuted,
-    fontSize: 11.5,
+    fontSize: 12,
     marginTop: 1
   },
   controls: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 2
+    gap: 4
   },
   btn: {
-    width: 30,
-    height: 32,
+    width: 36,
+    height: 36,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 16
+    borderRadius: 18
   },
   playBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
-    marginHorizontal: 2,
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.35,
     shadowRadius: 6,
     elevation: 4
   },
   progressTrack: {
-    height: 2.5,
+    height: 3,
     width: '100%',
-    backgroundColor: 'rgba(255, 255, 255, 0.09)'
+    backgroundColor: 'rgba(255, 255, 255, 0.1)'
   },
   progressFill: {
     height: '100%'
