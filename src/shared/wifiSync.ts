@@ -29,11 +29,13 @@ export interface WifiSyncManifestTrack {
   artworkPath: string | null
 }
 
+export type WifiSyncSourceType = 'playlist' | 'liked' | 'tracks'
+
 export interface WifiSyncManifest {
   protocolVersion: number
   sessionId: string
   hostName: string
-  sourceType: 'playlist' | 'liked'
+  sourceType: WifiSyncSourceType
   playlistName: string
   description: string | null
   totalTracks: number
@@ -193,7 +195,14 @@ export function parseSyncManifest(raw: unknown): WifiSyncManifest {
   if (obj.protocolVersion !== 1) {
     throw new Error(`Unsupported Wi-Fi sync protocol version: ${String(obj.protocolVersion)}`)
   }
-  if (typeof obj.playlistName !== 'string' || !Array.isArray(obj.tracks)) {
+  const sourceType: WifiSyncSourceType =
+    obj.sourceType === 'liked'
+      ? 'liked'
+      : obj.sourceType === 'tracks'
+        ? 'tracks'
+        : 'playlist'
+
+  if (!Array.isArray(obj.tracks) || (sourceType !== 'tracks' && typeof obj.playlistName !== 'string')) {
     throw new Error('Sync manifest is missing playlist details or track list.')
   }
 
@@ -244,12 +253,20 @@ export function parseSyncManifest(raw: unknown): WifiSyncManifest {
       ? obj.totalBytes
       : tracks.reduce((sum, item) => sum + item.fileSize, 0)
 
+  const rawPlaylistName = asOptionalString(obj.playlistName)
+  const fallbackName =
+    sourceType === 'tracks'
+      ? tracks.length === 1
+        ? tracks[0].title
+        : `${tracks.length} Selected Songs`
+      : 'Synced Playlist'
+
   return {
     protocolVersion: 1,
     sessionId: typeof obj.sessionId === 'string' ? obj.sessionId : '',
     hostName: asOptionalString(obj.hostName) ?? 'Desktop PC',
-    sourceType: obj.sourceType === 'liked' ? 'liked' : 'playlist',
-    playlistName: obj.playlistName.trim() || 'Synced Playlist',
+    sourceType,
+    playlistName: rawPlaylistName ?? fallbackName,
     description: asOptionalString(obj.description),
     totalTracks:
       typeof obj.totalTracks === 'number' && Number.isFinite(obj.totalTracks)
@@ -435,6 +452,19 @@ export function buildSyncedTrackFilename(
   }
   usedLowerNames.add(candidate.toLocaleLowerCase())
   return candidate
+}
+
+/**
+ * Resolves the subfolder under `synced-music/` where downloaded audio files are stored.
+ * Individual track syncs share a single `Tracks` folder instead of creating per-song subfolders.
+ */
+export function resolveSyncTargetSubdir(
+  manifest: Pick<WifiSyncManifest, 'sourceType' | 'playlistName'>
+): string {
+  if (manifest.sourceType === 'tracks') {
+    return 'Tracks'
+  }
+  return sanitizeSyncPathSegment(manifest.playlistName.trim() || 'Synced Playlist', 'Synced Playlist')
 }
 
 export function formatBytes(bytes: number): string {

@@ -209,7 +209,13 @@ export function WifiSyncImportModal({
         setStep('preview')
         return
       }
-      setErrorMessage(err instanceof Error ? err.message : 'Playlist import failed.')
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : manifest.sourceType === 'tracks'
+            ? 'Song import failed.'
+            : 'Playlist import failed.'
+      )
       setStep('preview')
     } finally {
       if (abortRef.current === controller) {
@@ -342,7 +348,7 @@ export function WifiSyncImportModal({
               <View style={styles.headerText}>
                 <Text style={styles.title}>Import from PC</Text>
                 <Text style={styles.sub}>
-                  Sync playlists & Liked Songs over local Wi-Fi
+                  Sync songs, playlists & Liked Songs over local Wi-Fi
                 </Text>
               </View>
               {step !== 'importing' && (
@@ -540,17 +546,27 @@ export function WifiSyncImportModal({
                         ]}
                       >
                         <Ionicons
-                          name={manifest.sourceType === 'liked' ? 'heart' : 'musical-notes'}
+                          name={
+                            manifest.sourceType === 'liked'
+                              ? 'heart'
+                              : manifest.sourceType === 'tracks'
+                                ? 'musical-note'
+                                : 'musical-notes'
+                          }
                           size={20}
                           color={manifest.sourceType === 'liked' ? THEME.rose : palette.glow}
                         />
                       </View>
                       <View style={styles.infoTextCol}>
                         <Text numberOfLines={2} style={styles.infoTitle}>
-                          {manifest.playlistName}
+                          {manifest.sourceType === 'tracks' && manifest.tracks.length === 1
+                            ? manifest.tracks[0]?.title || manifest.playlistName
+                            : manifest.playlistName}
                         </Text>
                         <Text numberOfLines={1} style={styles.infoSub}>
-                          From {manifest.hostName}
+                          {manifest.sourceType === 'tracks' && manifest.tracks.length === 1 && manifest.tracks[0]?.artist
+                            ? `${manifest.tracks[0].artist} · From ${manifest.hostName}`
+                            : `From ${manifest.hostName}`}
                         </Text>
                       </View>
                     </View>
@@ -564,10 +580,26 @@ export function WifiSyncImportModal({
                       </View>
                     )}
 
+                    {manifest.sourceType === 'tracks' && (
+                      <View
+                        style={[
+                          styles.linkBadge,
+                          { borderColor: palette.border, backgroundColor: palette.softBg }
+                        ]}
+                      >
+                        <Ionicons name="library-outline" size={14} color={palette.glow} />
+                        <Text style={styles.linkBadgeText}>
+                          Songs only — added directly to your Library (no playlist created)
+                        </Text>
+                      </View>
+                    )}
+
                     <View style={styles.statsRow}>
                       <View style={styles.statBox}>
                         <Text style={styles.statValue}>{manifest.tracks.length}</Text>
-                        <Text style={styles.statLabel}>Total Tracks</Text>
+                        <Text style={styles.statLabel}>
+                          {manifest.tracks.length === 1 ? 'Song' : 'Total Tracks'}
+                        </Text>
                       </View>
                       <View style={styles.statBox}>
                         <Text style={styles.statValue}>{preview.matchedCount}</Text>
@@ -594,7 +626,15 @@ export function WifiSyncImportModal({
                       ]}
                     >
                       <Ionicons name="cloud-download-outline" size={18} color="#FFFFFF" />
-                      <Text style={styles.primaryBtnText}>Start Import</Text>
+                      <Text style={styles.primaryBtnText}>
+                        {manifest.sourceType === 'tracks'
+                          ? manifest.tracks.length === 1
+                            ? 'Import 1 Song'
+                            : `Import ${manifest.tracks.length} Songs`
+                          : manifest.sourceType === 'liked'
+                            ? 'Import Liked Songs'
+                            : 'Import Playlist'}
+                      </Text>
                     </Pressable>
 
                     <Pressable
@@ -619,8 +659,12 @@ export function WifiSyncImportModal({
                         {progress.phase === 'matching'
                           ? 'Matching local library...'
                           : progress.phase === 'finalizing'
-                            ? 'Saving playlist...'
-                            : 'Syncing tracks...'}
+                            ? manifest?.sourceType === 'tracks'
+                              ? 'Updating library...'
+                              : 'Saving playlist...'
+                            : manifest?.sourceType === 'tracks'
+                              ? 'Syncing songs...'
+                              : 'Syncing tracks...'}
                       </Text>
                       <Text style={[styles.progressCount, { color: palette.glow }]}>
                         {progress.processedTracks} / {progress.totalTracks}
@@ -690,9 +734,13 @@ export function WifiSyncImportModal({
                     <View style={styles.doneHeader}>
                       <Ionicons name="checkmark-circle" size={28} color={palette.glow} />
                       <View style={styles.infoTextCol}>
-                        <Text style={styles.infoTitle}>Import Complete</Text>
+                        <Text style={styles.infoTitle}>
+                          {summary.sourceType === 'tracks' ? 'Added to Library' : 'Import Complete'}
+                        </Text>
                         <Text numberOfLines={1} style={styles.infoSub}>
-                          {summary.playlistName}
+                          {summary.sourceType === 'tracks'
+                            ? `${summary.totalTracks === 1 ? '1 song' : `${summary.totalTracks} songs`} synced · no playlist created`
+                            : summary.playlistName}
                         </Text>
                       </View>
                     </View>
@@ -763,8 +811,16 @@ export function WifiSyncImportModal({
                         pressed && styles.pressed
                       ]}
                     >
-                      <Ionicons name="list" size={18} color="#FFFFFF" />
-                      <Text style={styles.primaryBtnText}>Open Playlist</Text>
+                      <Ionicons
+                        name={summary.sourceType === 'tracks' || summary.playlistId === null ? 'musical-notes' : 'list'}
+                        size={18}
+                        color="#FFFFFF"
+                      />
+                      <Text style={styles.primaryBtnText}>
+                        {summary.sourceType === 'tracks' || summary.playlistId === null
+                          ? 'View Library'
+                          : 'Open Playlist'}
+                      </Text>
                     </Pressable>
 
                     <Pressable

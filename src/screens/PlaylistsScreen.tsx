@@ -1,10 +1,11 @@
 import { Ionicons } from '@expo/vector-icons'
 import { LinearGradient } from 'expo-linear-gradient'
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Alert,
   FlatList,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -13,15 +14,28 @@ import {
 import { TrackRow } from '../components/TrackRow'
 import { WifiSyncImportModal } from '../components/WifiSyncImportModal'
 import { buildShuffleOrder } from '../shared/playbackOrder'
+import type { SortDir, TrackSortBy } from '../shared/types'
 import { useLibraryStore } from '../store/useLibraryStore'
 import { usePlayerStore } from '../store/usePlayerStore'
 import { RADIUS, THEME, TYPE } from '../theme/colors'
+
+type PlaylistSortBy = 'order' | TrackSortBy
+
+const PLAYLIST_SORT_OPTIONS: ReadonlyArray<{ id: PlaylistSortBy; label: string }> = [
+  { id: 'order', label: 'Order' },
+  { id: 'title', label: 'Title' },
+  { id: 'artist', label: 'Artist' },
+  { id: 'addedAt', label: 'Recent' },
+  { id: 'playCount', label: 'Plays' },
+  { id: 'duration', label: 'Length' }
+]
 
 export function PlaylistsScreen() {
   const playlists = useLibraryStore((s) => s.playlists)
   const selectedPlaylistId = useLibraryStore((s) => s.selectedPlaylistId)
   const playlistTracks = useLibraryStore((s) => s.playlistTracks)
   const selectPlaylist = useLibraryStore((s) => s.selectPlaylist)
+  const setActiveTab = useLibraryStore((s) => s.setActiveTab)
   const createPlaylist = useLibraryStore((s) => s.createPlaylist)
   const deletePlaylist = useLibraryStore((s) => s.deletePlaylist)
   const removeTrackFromPlaylist = useLibraryStore((s) => s.removeTrackFromPlaylist)
@@ -36,8 +50,60 @@ export function PlaylistsScreen() {
 
   const [newName, setNewName] = useState('')
   const [importModalOpen, setImportModalOpen] = useState(false)
+  const [playlistSearch, setPlaylistSearch] = useState('')
+  const [playlistSortBy, setPlaylistSortBy] = useState<PlaylistSortBy>('order')
+  const [playlistSortDir, setPlaylistSortDir] = useState<SortDir>('asc')
+
+  useEffect(() => {
+    setPlaylistSearch('')
+    setPlaylistSortBy('order')
+    setPlaylistSortDir('asc')
+  }, [selectedPlaylistId])
 
   const selectedPlaylist = playlists.find((p) => p.id === selectedPlaylistId) ?? null
+
+  const handlePlaylistSort = (nextSortBy: PlaylistSortBy) => {
+    if (playlistSortBy === nextSortBy) {
+      setPlaylistSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))
+      return
+    }
+    setPlaylistSortBy(nextSortBy)
+    setPlaylistSortDir(nextSortBy === 'addedAt' || nextSortBy === 'playCount' ? 'desc' : 'asc')
+  }
+
+  const filteredPlaylistTracks = useMemo(() => {
+    const q = playlistSearch.trim().toLowerCase()
+    const base = q
+      ? playlistTracks.filter(
+          (t) =>
+            t.title.toLowerCase().includes(q) ||
+            t.artist.toLowerCase().includes(q) ||
+            t.album.toLowerCase().includes(q)
+        )
+      : [...playlistTracks]
+
+    if (playlistSortBy === 'order') {
+      return playlistSortDir === 'asc' ? base : [...base].reverse()
+    }
+
+    base.sort((a, b) => {
+      let cmp = 0
+      if (playlistSortBy === 'title') {
+        cmp = a.title.localeCompare(b.title) || a.artist.localeCompare(b.artist)
+      } else if (playlistSortBy === 'artist') {
+        cmp = a.artist.localeCompare(b.artist) || a.title.localeCompare(b.title)
+      } else if (playlistSortBy === 'addedAt') {
+        cmp = a.addedAt - b.addedAt
+      } else if (playlistSortBy === 'playCount') {
+        cmp = a.playCount - b.playCount
+      } else {
+        cmp = a.duration - b.duration
+      }
+      return playlistSortDir === 'asc' ? cmp : -cmp
+    })
+
+    return base
+  }, [playlistTracks, playlistSearch, playlistSortBy, playlistSortDir])
 
   const handleCreate = async () => {
     const clean = newName.trim()
@@ -74,13 +140,16 @@ export function PlaylistsScreen() {
           </Pressable>
 
           <View style={styles.headerActions}>
-            {playlistTracks.length > 0 && (
+            {filteredPlaylistTracks.length > 0 && (
               <>
                 <Pressable
                   onPress={() => {
                     if (usePlayerStore.getState().shuffle) usePlayerStore.getState().toggleShuffle()
-                    void playTrack(playlistTracks[0], playlistTracks)
+                    void playTrack(filteredPlaylistTracks[0], filteredPlaylistTracks)
                   }}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel="Play playlist"
                   style={({ pressed }) => [
                     styles.pillBtn,
                     { backgroundColor: palette.primary },
@@ -92,11 +161,16 @@ export function PlaylistsScreen() {
                 </Pressable>
                 <Pressable
                   onPress={() => {
-                    const order = buildShuffleOrder(playlistTracks)
-                    const first = playlistTracks.find((t) => t.id === order[0]) ?? playlistTracks[0]
+                    const order = buildShuffleOrder(filteredPlaylistTracks)
+                    const first =
+                      filteredPlaylistTracks.find((t) => t.id === order[0]) ??
+                      filteredPlaylistTracks[0]
                     if (!usePlayerStore.getState().shuffle) usePlayerStore.getState().toggleShuffle()
-                    void playTrack(first, playlistTracks)
+                    void playTrack(first, filteredPlaylistTracks)
                   }}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel="Shuffle playlist"
                   style={({ pressed }) => [styles.pillBtnSecondary, pressed && styles.pressed]}
                 >
                   <Ionicons name="shuffle" size={14} color={palette.glow} />
@@ -105,6 +179,9 @@ export function PlaylistsScreen() {
             )}
             <Pressable
               onPress={() => confirmDelete(selectedPlaylist.id, selectedPlaylist.name)}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={`Delete playlist ${selectedPlaylist.name}`}
               style={({ pressed }) => [styles.pillBtnSecondary, pressed && styles.pressed]}
             >
               <Ionicons name="trash-outline" size={15} color={THEME.danger} />
@@ -122,12 +199,76 @@ export function PlaylistsScreen() {
           />
           <Text style={styles.playlistTitle}>{selectedPlaylist.name}</Text>
           <Text style={styles.playlistSub}>
-            {playlistTracks.length} track{playlistTracks.length === 1 ? '' : 's'}
+            {playlistSearch.trim().length > 0
+              ? `${filteredPlaylistTracks.length} of ${playlistTracks.length} track${playlistTracks.length === 1 ? '' : 's'}`
+              : `${playlistTracks.length} track${playlistTracks.length === 1 ? '' : 's'}`}
           </Text>
         </View>
 
+        {playlistTracks.length > 0 && (
+          <>
+            <View style={styles.searchWrap}>
+              <Ionicons name="search" size={16} color={THEME.textDim} />
+              <TextInput
+                value={playlistSearch}
+                onChangeText={setPlaylistSearch}
+                placeholder="Search in playlist..."
+                placeholderTextColor={THEME.textDim}
+                style={styles.searchInput}
+                returnKeyType="search"
+              />
+              {playlistSearch.length > 0 && (
+                <Pressable
+                  onPress={() => setPlaylistSearch('')}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear playlist search"
+                >
+                  <Ionicons name="close-circle" size={18} color={THEME.textMuted} />
+                </Pressable>
+              )}
+            </View>
+
+            <View style={styles.sortStripWrap}>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.sortStrip}
+              >
+                {PLAYLIST_SORT_OPTIONS.map((opt) => {
+                  const active = playlistSortBy === opt.id
+                  return (
+                    <Pressable
+                      key={opt.id}
+                      onPress={() => handlePlaylistSort(opt.id)}
+                      hitSlop={4}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Sort playlist by ${opt.label}`}
+                      accessibilityState={{ selected: active }}
+                      style={({ pressed }) => [
+                        styles.sortChip,
+                        active && {
+                          backgroundColor: palette.softBg,
+                          borderColor: palette.border,
+                          borderTopColor: THEME.glassHighlight
+                        },
+                        pressed && styles.pressed
+                      ]}
+                    >
+                      <Text style={[styles.sortLabel, active && { color: palette.glow }]}>
+                        {opt.label}
+                        {active ? (playlistSortDir === 'asc' ? ' ↑' : ' ↓') : ''}
+                      </Text>
+                    </Pressable>
+                  )
+                })}
+              </ScrollView>
+            </View>
+          </>
+        )}
+
         <FlatList
-          data={playlistTracks}
+          data={filteredPlaylistTracks}
           keyExtractor={(item) => String(item.id)}
           renderItem={({ item }) => (
             <TrackRow
@@ -136,7 +277,7 @@ export function PlaylistsScreen() {
               isPlaying={item.id === activeTrackId && isPlaying}
               accentPreset={accentPreset}
               palette={palette}
-              onPress={() => void playTrack(item, playlistTracks)}
+              onPress={() => void playTrack(item, filteredPlaylistTracks)}
               onToggleLike={() => void toggleTrackLike(item.id)}
               onRemovePress={() => void removeTrackFromPlaylist(selectedPlaylist.id, item.id)}
               removeAccessibilityLabel={`Remove ${item.title} from ${selectedPlaylist.name}`}
@@ -147,7 +288,9 @@ export function PlaylistsScreen() {
           ListEmptyComponent={
             <View style={styles.empty}>
               <Text style={styles.emptyBody}>
-                Tap ••• on any track in Library or Liked Songs to add it here.
+                {playlistTracks.length > 0
+                  ? 'No matching tracks in this playlist.'
+                  : 'Tap ••• on any track in Library or Liked Songs to add it here.'}
               </Text>
             </View>
           }
@@ -246,7 +389,11 @@ export function PlaylistsScreen() {
         onClose={() => setImportModalOpen(false)}
         onImported={(summary) => {
           setImportModalOpen(false)
-          void selectPlaylist(summary.playlistId)
+          if (summary.sourceType === 'tracks' || summary.playlistId === null) {
+            setActiveTab('songs')
+          } else {
+            void selectPlaylist(summary.playlistId)
+          }
         }}
       />
     </View>
@@ -437,6 +584,48 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     marginTop: 2,
     fontVariant: ['tabular-nums']
+  },
+  searchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginHorizontal: 14,
+    marginTop: 2,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderTopColor: THEME.glassHighlight,
+    backgroundColor: THEME.glass
+  },
+  searchInput: {
+    flex: 1,
+    color: THEME.text,
+    fontSize: 13.5,
+    paddingVertical: 0
+  },
+  sortStripWrap: {
+    marginTop: 10,
+    marginBottom: 6
+  },
+  sortStrip: {
+    paddingHorizontal: 14,
+    gap: 8
+  },
+  sortChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderTopColor: THEME.glassHighlight,
+    backgroundColor: THEME.glassPanel
+  },
+  sortLabel: {
+    color: THEME.textMuted,
+    fontSize: 12,
+    fontWeight: '600'
   },
   listContent: {
     paddingBottom: 20

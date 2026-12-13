@@ -9,6 +9,7 @@ import {
   parseSyncLink,
   parseSyncManifest,
   resolveSyncEndpointUrl,
+  resolveSyncTargetSubdir,
   sanitizeSyncPathSegment,
   type WifiSyncManifestTrack
 } from '../src/shared/wifiSync'
@@ -168,6 +169,44 @@ describe('Wi-Fi sync manifest validation & local track matching', () => {
     expect(manifest.tracks.map((t) => t.trackId)).toEqual([101, 102])
     expect(() => parseSyncManifest({ protocolVersion: 2, playlistName: 'X', tracks: [] })).toThrow()
     expect(() => parseSyncManifest(null)).toThrow()
+  })
+
+  it('parses sourceType "tracks" manifests and resolves shared Tracks storage subdir', () => {
+    const single = parseSyncManifest({
+      protocolVersion: 1,
+      sessionId: 'single-1',
+      hostName: 'DESKTOP-PC',
+      sourceType: 'tracks',
+      playlistName: 'Nightcall',
+      description: null,
+      totalTracks: 1,
+      totalBytes: 5000,
+      tracks: [makeManifestTrack({ index: 0, trackId: 7, title: 'Nightcall', filename: 'nightcall.mp3' })]
+    })
+    expect(single.sourceType).toBe('tracks')
+    expect(single.playlistName).toBe('Nightcall')
+    expect(resolveSyncTargetSubdir(single)).toBe('Tracks')
+
+    const multi = parseSyncManifest({
+      protocolVersion: 1,
+      sessionId: 'multi-1',
+      hostName: 'DESKTOP-PC',
+      sourceType: 'tracks',
+      playlistName: '',
+      description: null,
+      totalTracks: 2,
+      totalBytes: 10000,
+      tracks: [
+        makeManifestTrack({ index: 0, trackId: 11, filename: 'one.mp3' }),
+        makeManifestTrack({ index: 1, trackId: 12, filename: 'two.mp3' })
+      ]
+    })
+    expect(multi.sourceType).toBe('tracks')
+    expect(multi.playlistName).toBe('2 Selected Songs')
+    expect(resolveSyncTargetSubdir(multi)).toBe('Tracks')
+    expect(resolveSyncTargetSubdir({ sourceType: 'playlist', playlistName: 'Night: Drive' })).toBe(
+      'Night_ Drive'
+    )
   })
 
   it('matches by exact case-insensitive filename before title+artist', () => {

@@ -16,11 +16,12 @@ import {
   createLocalTrackMatcher,
   parseSyncManifest,
   resolveSyncEndpointUrl,
-  sanitizeSyncPathSegment,
+  resolveSyncTargetSubdir,
   type WifiSyncCompletePayload,
   type WifiSyncConnection,
   type WifiSyncManifest,
-  type WifiSyncManifestTrack
+  type WifiSyncManifestTrack,
+  type WifiSyncSourceType
 } from '../shared/wifiSync'
 import { useLibraryStore } from '../store/useLibraryStore'
 import { saveArtworkBytes } from './artworkCache'
@@ -53,9 +54,9 @@ export interface WifiSyncPreview {
 }
 
 export interface WifiSyncSummary {
-  playlistId: number
+  playlistId: number | null
   playlistName: string
-  sourceType: 'playlist' | 'liked'
+  sourceType: WifiSyncSourceType
   totalTracks: number
   matchedCount: number
   downloadedCount: number
@@ -306,11 +307,10 @@ export async function executeWifiPlaylistSync(
     }
   }
 
-  const playlistName = manifest.playlistName.trim() || 'Synced Playlist'
   const syncDir = new Directory(
     Paths.document,
     'synced-music',
-    sanitizeSyncPathSegment(playlistName, 'Synced Playlist')
+    resolveSyncTargetSubdir(manifest)
   )
   syncDir.create({ intermediates: true, idempotent: true })
 
@@ -489,10 +489,23 @@ export async function executeWifiPlaylistSync(
     currentTrackTitle: null
   })
 
-  const playlist = await createPlaylist(playlistName)
-  await setPlaylistTracksInOrder(playlist.id, resolvedTrackIds)
-  if (manifest.sourceType === 'liked') {
-    await markTracksLiked(resolvedTrackIds)
+  let createdPlaylistId: number | null = null
+  let summaryName =
+    manifest.playlistName.trim() ||
+    (manifest.sourceType === 'tracks'
+      ? totalTracks === 1
+        ? (orderedTracks[0]?.title || '1 Song')
+        : `${totalTracks} Songs`
+      : 'Synced Playlist')
+
+  if (manifest.sourceType !== 'tracks') {
+    const playlist = await createPlaylist(summaryName)
+    await setPlaylistTracksInOrder(playlist.id, resolvedTrackIds)
+    if (manifest.sourceType === 'liked') {
+      await markTracksLiked(resolvedTrackIds)
+    }
+    createdPlaylistId = playlist.id
+    summaryName = playlist.name
   }
 
   await useLibraryStore.getState().refreshLibrary()
@@ -517,8 +530,8 @@ export async function executeWifiPlaylistSync(
   })
 
   return {
-    playlistId: playlist.id,
-    playlistName: playlist.name,
+    playlistId: createdPlaylistId,
+    playlistName: summaryName,
     sourceType: manifest.sourceType,
     totalTracks,
     matchedCount,
