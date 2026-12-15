@@ -74,6 +74,7 @@ class MobileAudioEngine {
   private finishedEmitted = false
   private isMutatingQueue = false
   private mutationClearTimer: ReturnType<typeof setTimeout> | null = null
+  private progressAnchorTimer: ReturnType<typeof setTimeout> | null = null
   private currentTrack: MobileTrack | null = null
   private windowTracks: MobileTrack[] = []
   private currentWindowIndex = 0
@@ -162,6 +163,7 @@ class MobileAudioEngine {
           this.currentTrack = nextTrack
           this.finishedEmitted = false
           this.updateLockScreenMetadata(nextTrack)
+          this.scheduleAndroidProgressAnchorSync(playlist, currentIndex)
           for (const listener of this.trackChangedListeners) {
             listener(nextTrack)
           }
@@ -195,7 +197,42 @@ class MobileAudioEngine {
     }
   }
 
+  private clearProgressAnchorTimer(): void {
+    if (this.progressAnchorTimer) {
+      clearTimeout(this.progressAnchorTimer)
+      this.progressAnchorTimer = null
+    }
+  }
+
+  private scheduleAndroidProgressAnchorSync(
+    playlist: AudioPlaylist,
+    expectedWindowIndex: number
+  ): void {
+    if (Platform.OS !== 'android') return
+    this.clearProgressAnchorTimer()
+    // Let lock-screen metadata propagate to MediaSession first, then trigger a
+    // DISCONTINUITY_REASON_SEEK at 0s so Android SystemUI & Bluetooth AVRCP
+    // publish a fresh PlaybackState position anchor instead of staying clamped
+    // at the previous track's end.
+    this.progressAnchorTimer = setTimeout(() => {
+      this.progressAnchorTimer = null
+      if (
+        this.playlist !== playlist ||
+        this.isMutatingQueue ||
+        this.currentWindowIndex !== expectedWindowIndex ||
+        !playlist.playing
+      ) {
+        return
+      }
+      const pos = playlist.currentTime
+      if (Number.isFinite(pos) && pos >= 0 && pos < 1.5) {
+        void playlist.seekTo(0).catch(() => {})
+      }
+    }, 80)
+  }
+
   private beginQueueMutation(): void {
+    this.clearProgressAnchorTimer()
     if (this.mutationClearTimer) {
       clearTimeout(this.mutationClearTimer)
       this.mutationClearTimer = null
@@ -334,6 +371,7 @@ class MobileAudioEngine {
   }
 
   async seekTo(seconds: number): Promise<void> {
+    this.clearProgressAnchorTimer()
     const playlist = await this.ensureReady()
     const target = Math.max(0, Number.isFinite(seconds) ? seconds : 0)
     this.finishedEmitted = false
@@ -377,6 +415,7 @@ class MobileAudioEngine {
   }
 
   dispose(): void {
+    this.clearProgressAnchorTimer()
     if (this.mutationClearTimer) {
       clearTimeout(this.mutationClearTimer)
       this.mutationClearTimer = null
