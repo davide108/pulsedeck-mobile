@@ -60,7 +60,7 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
+          ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
 
       - name: Prepare Release Assets
         env:
@@ -68,7 +68,7 @@ jobs:
         run: |
           TAG="${INPUT_TAG:-${GITHUB_REF_NAME}}"
           mkdir -p release-assets
-          cp android/app/build/outputs/apk/release/app-release.apk "release-assets/PulseDeck-Mobile-${TAG}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "release-assets/PulseDeck-Mobile-${TAG}-arm64-v8a.apk"
           cd release-assets
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt

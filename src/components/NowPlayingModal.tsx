@@ -1,9 +1,9 @@
-import { Ionicons } from '@expo/vector-icons'
+import Ionicons from '@expo/vector-icons/Ionicons'
+import { Image } from 'expo-image'
 import { LinearGradient } from 'expo-linear-gradient'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   BackHandler,
-  Image,
   Pressable,
   StyleSheet,
   Text,
@@ -29,7 +29,7 @@ import { useLibraryStore } from '../store/useLibraryStore'
 import { usePlayerStore } from '../store/usePlayerStore'
 import { FONT_FAMILY, RADIUS, THEME } from '../theme/colors'
 import { ArtworkThumb } from './ArtworkThumb'
-import { InteractiveScrubber } from './InteractiveScrubber'
+import { PlayerScrubber } from './InteractiveScrubber'
 import { LyricsView } from './LyricsView'
 import { NowPlayingDock } from './NowPlayingDock'
 import { QueueView } from './QueueView'
@@ -52,8 +52,6 @@ export function NowPlayingModal() {
   const shuffleOrderIds = usePlayerStore((s) => s.shuffleOrderIds)
   const historyStack = usePlayerStore((s) => s.historyStack)
   const isPlaying = usePlayerStore((s) => s.isPlaying)
-  const currentTime = usePlayerStore((s) => s.currentTime)
-  const duration = usePlayerStore((s) => s.duration)
   const shuffle = usePlayerStore((s) => s.shuffle)
   const repeatMode = usePlayerStore((s) => s.repeatMode)
   const resolvedPalette = usePlayerStore((s) => s.resolvedPalette)
@@ -192,6 +190,13 @@ export function NowPlayingModal() {
     void skipPrevious()
   }, [skipPrevious])
 
+  const handleSeek = useCallback(
+    (sec: number) => {
+      void seekTo(sec)
+    },
+    [seekTo]
+  )
+
   // Header drag handle dismiss gesture (attached only to grabber + center title, not side buttons)
   const headerDismissGesture = usePanGesture({
     activeOffsetY: 12,
@@ -309,7 +314,6 @@ export function NowPlayingModal() {
 
   if (!shouldRender || !activeTrack) return null
 
-  const totalSec = duration > 0 ? duration : activeTrack.duration
   const artists = parseArtistList(activeTrack.artist)
   const artworkSize = Math.min(windowWidth - 52, Math.round(windowHeight * 0.36), 332)
   const subtitleSource = activeTrack.album?.trim() || activeTrack.artist
@@ -384,8 +388,11 @@ export function NowPlayingModal() {
         {activeTrack.artworkUri ? (
           <Image
             source={{ uri: activeTrack.artworkUri }}
-            blurRadius={58}
-            resizeMode="cover"
+            contentFit="cover"
+            blurRadius={28}
+            cachePolicy="memory-disk"
+            recyclingKey={activeTrack.artworkUri}
+            priority="low"
             style={[StyleSheet.absoluteFill, styles.backdropBlurImage]}
           />
         ) : null}
@@ -532,12 +539,11 @@ export function NowPlayingModal() {
                   </ScalePressButton>
                 </View>
 
-                <InteractiveScrubber
-                  currentTime={currentTime}
-                  duration={totalSec}
+                <PlayerScrubber
+                  fallbackDuration={activeTrack.duration}
                   palette={resolvedPalette}
                   isPlaying={isPlaying}
-                  onSeek={(sec) => void seekTo(sec)}
+                  onSeek={handleSeek}
                 />
 
                 <View style={styles.transport}>
@@ -651,21 +657,19 @@ export function NowPlayingModal() {
             <View style={styles.subViewBody}>
               <LyricsView
                 track={activeTrack}
-                currentTime={currentTime}
                 lyricsState={lyricsState}
                 palette={resolvedPalette}
-                onSeek={(sec) => void seekTo(sec)}
+                onSeek={handleSeek}
                 onAdjustOffset={(deltaMs) => void adjustLyricsOffset(deltaMs)}
                 onRefresh={() => void loadLyricsForTrack(activeTrack, true)}
               />
               <View style={styles.compactControlsCard}>
-                <InteractiveScrubber
+                <PlayerScrubber
                   compact
-                  currentTime={currentTime}
-                  duration={totalSec}
+                  fallbackDuration={activeTrack.duration}
                   palette={resolvedPalette}
                   isPlaying={isPlaying}
-                  onSeek={(sec) => void seekTo(sec)}
+                  onSeek={handleSeek}
                 />
                 {renderCompactTransport()}
               </View>

@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons'
+import Ionicons from '@expo/vector-icons/Ionicons'
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
 import {
   ActivityIndicator,
@@ -13,13 +13,12 @@ import { useReducedMotion } from '../hooks/useReducedMotion'
 import { triggerLightHaptic, triggerSelectionHaptic } from '../shared/haptics'
 import { findActiveLyricIndex, parseLrc } from '../shared/lrcParser'
 import type { MobileTrack, ResolvedThemePalette } from '../shared/types'
-import type { LyricsViewState } from '../store/usePlayerStore'
+import { usePlayerStore, type LyricsViewState } from '../store/usePlayerStore'
 import { FONT_FAMILY, RADIUS, THEME } from '../theme/colors'
 import { ArtworkThumb } from './ArtworkThumb'
 
 interface LyricsViewProps {
   track: MobileTrack
-  currentTime: number
   lyricsState: LyricsViewState
   palette: ResolvedThemePalette
   onSeek: (seconds: number) => void
@@ -38,7 +37,6 @@ interface LineLayout {
  */
 export function LyricsView({
   track,
-  currentTime,
   lyricsState,
   palette,
   onSeek,
@@ -60,9 +58,8 @@ export function LyricsView({
   }, [lyricsState.record?.syncedLyrics])
 
   const offsetMs = lyricsState.record?.offsetMs ?? 0
-  const activeLineIdx = useMemo(
-    () => findActiveLyricIndex(parsedLines, currentTime, offsetMs),
-    [parsedLines, currentTime, offsetMs]
+  const activeLineIdx = usePlayerStore((s) =>
+    findActiveLyricIndex(parsedLines, s.currentTime, offsetMs)
   )
 
   const clearIdleTimer = useCallback(() => {

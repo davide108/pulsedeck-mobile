@@ -1,6 +1,6 @@
-import { Ionicons } from '@expo/vector-icons'
+import Ionicons from '@expo/vector-icons/Ionicons'
 import { LinearGradient } from 'expo-linear-gradient'
-import { useCallback, useEffect } from 'react'
+import { memo, useCallback, useEffect } from 'react'
 import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native'
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler'
 import Animated, {
@@ -21,6 +21,62 @@ import { FONT_FAMILY, RADIUS, THEME } from '../theme/colors'
 import { ArtworkThumb } from './ArtworkThumb'
 import { ScalePressButton } from './ScalePressButton'
 
+interface MiniPlayerProgressBarProps {
+  trackDuration: number
+  color: string
+  reducedMotion: boolean
+}
+
+const MiniPlayerProgressBar = memo(function MiniPlayerProgressBar({
+  trackDuration,
+  color,
+  reducedMotion
+}: MiniPlayerProgressBarProps) {
+  const currentTime = usePlayerStore((s) => s.currentTime)
+  const duration = usePlayerStore((s) => s.duration)
+
+  const trackWidth = useSharedValue(0)
+  const progressRatio = useSharedValue(0)
+
+  const totalSec = duration > 0 ? duration : trackDuration
+  const nextProgress =
+    totalSec > 0 && Number.isFinite(currentTime)
+      ? Math.min(1, Math.max(0, currentTime / totalSec))
+      : 0
+
+  useEffect(() => {
+    if (reducedMotion) {
+      progressRatio.value = nextProgress
+    } else {
+      progressRatio.value = withTiming(nextProgress, { duration: 220 })
+    }
+  }, [nextProgress, progressRatio, reducedMotion])
+
+  const progressAnimatedStyle = useAnimatedStyle(() => ({
+    width: trackWidth.value > 0 ? progressRatio.value * trackWidth.value : 0
+  }))
+
+  const handleLayout = useCallback(
+    (e: LayoutChangeEvent) => {
+      const w = e.nativeEvent.layout.width
+      if (w > 0) trackWidth.value = w
+    },
+    [trackWidth]
+  )
+
+  return (
+    <View onLayout={handleLayout} style={styles.progressTrack}>
+      <Animated.View
+        style={[
+          styles.progressFill,
+          { backgroundColor: color },
+          progressAnimatedStyle
+        ]}
+      />
+    </View>
+  )
+})
+
 /**
  * Floating Mini-Player pill with UI-thread horizontal track swipe (next/prev),
  * vertical swipe gestures (up to expand, down to dismiss), and animated progress bar.
@@ -28,8 +84,6 @@ import { ScalePressButton } from './ScalePressButton'
 export function MiniPlayerBar() {
   const activeTrack = usePlayerStore((s) => s.activeTrack)
   const isPlaying = usePlayerStore((s) => s.isPlaying)
-  const currentTime = usePlayerStore((s) => s.currentTime)
-  const duration = usePlayerStore((s) => s.duration)
   const resolvedPalette = usePlayerStore((s) => s.resolvedPalette)
   const togglePlayPause = usePlayerStore((s) => s.togglePlayPause)
   const skipNext = usePlayerStore((s) => s.skipNext)
@@ -39,31 +93,15 @@ export function MiniPlayerBar() {
   const toggleTrackLike = useLibraryStore((s) => s.toggleTrackLike)
   const reducedMotion = useReducedMotion()
 
-  const cardWidth = useSharedValue(0)
-  const progressRatio = useSharedValue(0)
   const cardScale = useSharedValue(1)
   const translateX = useSharedValue(0)
   const translateY = useSharedValue(0)
   const dragAxis = useSharedValue(0) // 0: none, 1: horizontal, 2: vertical
   const reducedMotionSV = useSharedValue(reducedMotion ? 1 : 0)
 
-  const totalSec = activeTrack ? (duration > 0 ? duration : activeTrack.duration) : 0
-  const nextProgress =
-    totalSec > 0 && Number.isFinite(currentTime)
-      ? Math.min(1, Math.max(0, currentTime / totalSec))
-      : 0
-
   useEffect(() => {
     reducedMotionSV.value = reducedMotion ? 1 : 0
   }, [reducedMotion, reducedMotionSV])
-
-  useEffect(() => {
-    if (reducedMotion) {
-      progressRatio.value = nextProgress
-    } else {
-      progressRatio.value = withTiming(nextProgress, { duration: 220 })
-    }
-  }, [nextProgress, progressRatio, reducedMotion])
 
   const handleSwipeNext = useCallback(() => {
     triggerLightHaptic()
@@ -155,10 +193,6 @@ export function MiniPlayerBar() {
     opacity: interpolate(-translateX.value, [8, 36], [0, 0.9], Extrapolation.CLAMP)
   }))
 
-  const progressAnimatedStyle = useAnimatedStyle(() => ({
-    width: cardWidth.value > 0 ? progressRatio.value * cardWidth.value : 0
-  }))
-
   if (!activeTrack) return null
 
   const handleCardPressIn = () => {
@@ -174,17 +208,11 @@ export function MiniPlayerBar() {
     cardScale.value = withSpring(1, { damping: 18, stiffness: 280 })
   }
 
-  const handleCardLayout = (e: LayoutChangeEvent) => {
-    const w = e.nativeEvent.layout.width
-    if (w > 0) cardWidth.value = w
-  }
-
   return (
     <View style={styles.wrapper}>
       <GestureDetector gesture={panGesture}>
         <Animated.View style={outerAnimatedStyle}>
           <Pressable
-            onLayout={handleCardLayout}
             onPress={() => {
               triggerLightHaptic()
               setNowPlayingOpen(true)
@@ -298,15 +326,11 @@ export function MiniPlayerBar() {
               </View>
             </Animated.View>
 
-            <View style={styles.progressTrack}>
-              <Animated.View
-                style={[
-                  styles.progressFill,
-                  { backgroundColor: resolvedPalette.glow },
-                  progressAnimatedStyle
-                ]}
-              />
-            </View>
+            <MiniPlayerProgressBar
+              trackDuration={activeTrack.duration}
+              color={resolvedPalette.glow}
+              reducedMotion={reducedMotion}
+            />
           </Pressable>
         </Animated.View>
       </GestureDetector>

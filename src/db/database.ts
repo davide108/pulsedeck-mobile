@@ -1,9 +1,11 @@
 import * as SQLite from 'expo-sqlite'
 import { normalizeArtistString } from '../shared/artists'
+import { parseCachedPaletteJson } from '../shared/artworkPalette'
 import type {
   FolderRecord,
   MobileTrack,
   PlaylistRecord,
+  ResolvedThemePalette,
   TrackLyrics,
   TrackSeedInput
 } from '../shared/types'
@@ -205,6 +207,12 @@ async function initSchema(db: SQLite.SQLiteDatabase): Promise<void> {
     CREATE TABLE IF NOT EXISTS settings (
       key TEXT PRIMARY KEY,
       value_json TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS artwork_palettes (
+      artwork_uri TEXT PRIMARY KEY,
+      palette_json TEXT NOT NULL,
+      updated_at INTEGER NOT NULL
     );
   `)
 
@@ -753,5 +761,36 @@ export async function setSetting<T>(key: string, value: T): Promise<void> {
      ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json`,
     key,
     JSON.stringify(value)
+  )
+}
+
+export async function getCachedArtworkPalette(
+  artworkUri: string
+): Promise<ResolvedThemePalette | null> {
+  if (!artworkUri) return null
+  const db = await getDb()
+  const row = await db.getFirstAsync<{ palette_json: string }>(
+    'SELECT palette_json FROM artwork_palettes WHERE artwork_uri = ?',
+    artworkUri
+  )
+  if (!row) return null
+  return parseCachedPaletteJson(row.palette_json)
+}
+
+export async function saveCachedArtworkPalette(
+  artworkUri: string,
+  palette: ResolvedThemePalette
+): Promise<void> {
+  if (!artworkUri) return
+  const db = await getDb()
+  await db.runAsync(
+    `INSERT INTO artwork_palettes (artwork_uri, palette_json, updated_at)
+     VALUES (?, ?, ?)
+     ON CONFLICT(artwork_uri) DO UPDATE SET
+       palette_json = excluded.palette_json,
+       updated_at = excluded.updated_at`,
+    artworkUri,
+    JSON.stringify(palette),
+    Date.now()
   )
 }

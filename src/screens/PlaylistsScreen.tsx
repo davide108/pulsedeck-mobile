@@ -1,9 +1,10 @@
-import { Ionicons } from '@expo/vector-icons'
+import Ionicons from '@expo/vector-icons/Ionicons'
 import { LinearGradient } from 'expo-linear-gradient'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert,
   FlatList,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -419,6 +420,11 @@ export function PlaylistsScreen() {
               { paddingBottom: bottomInset },
               showPlaylistRail && styles.listRailPad
             ]}
+            initialNumToRender={12}
+            maxToRenderPerBatch={10}
+            windowSize={5}
+            updateCellsBatchingPeriod={40}
+            removeClippedSubviews={Platform.OS === 'android'}
             ListEmptyComponent={
               <View style={styles.empty}>
                 <Text style={styles.emptyBody}>
@@ -520,6 +526,11 @@ export function PlaylistsScreen() {
           </View>
         )}
         contentContainerStyle={[styles.listContent, { paddingBottom: bottomInset }]}
+        initialNumToRender={12}
+        maxToRenderPerBatch={10}
+        windowSize={5}
+        updateCellsBatchingPeriod={40}
+        removeClippedSubviews={Platform.OS === 'android'}
         ListEmptyComponent={
           <View style={styles.empty}>
             <Ionicons name="list-outline" size={40} color={THEME.textDim} />

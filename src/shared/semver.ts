@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.3.2'
+export const APP_VERSION = '0.3.3'
 
 export function parseSemver(raw: string): [number, number, number] | null {
   const cleaned = raw.trim().replace(/^v/i, '').split('-')[0]

@@ -1,5 +1,6 @@
+import { Image } from 'expo-image'
 import { memo, useMemo } from 'react'
-import { Image, StyleSheet, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { ArtworkThumb } from './ArtworkThumb'
 
 interface ArtworkMosaicProps {
@@ -44,15 +45,43 @@ export const ArtworkMosaic = memo(function ArtworkMosaic({
   return (
     <View style={[styles.container, { width: size, height: size, borderRadius: radius }]}>
       <View style={styles.row}>
-        <Image source={{ uri: uniqueUris[0] }} resizeMode="cover" style={styles.cell} />
+        <Image
+          source={{ uri: uniqueUris[0] }}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          recyclingKey={uniqueUris[0]}
+          transition={0}
+          style={styles.cell}
+        />
         <View style={styles.vDivider} />
-        <Image source={{ uri: uniqueUris[1] }} resizeMode="cover" style={styles.cell} />
+        <Image
+          source={{ uri: uniqueUris[1] }}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          recyclingKey={uniqueUris[1]}
+          transition={0}
+          style={styles.cell}
+        />
       </View>
       <View style={styles.hDivider} />
       <View style={styles.row}>
-        <Image source={{ uri: uniqueUris[2] }} resizeMode="cover" style={styles.cell} />
+        <Image
+          source={{ uri: uniqueUris[2] }}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          recyclingKey={uniqueUris[2]}
+          transition={0}
+          style={styles.cell}
+        />
         <View style={styles.vDivider} />
-        <Image source={{ uri: uniqueUris[3] }} resizeMode="cover" style={styles.cell} />
+        <Image
+          source={{ uri: uniqueUris[3] }}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          recyclingKey={uniqueUris[3]}
+          transition={0}
+          style={styles.cell}
+        />
       </View>
     </View>
   )

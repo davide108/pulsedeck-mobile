@@ -1,10 +1,10 @@
-import { Ionicons } from '@expo/vector-icons'
+import Ionicons from '@expo/vector-icons/Ionicons'
+import { Image } from 'expo-image'
 import { LinearGradient } from 'expo-linear-gradient'
 import { useEffect, useState } from 'react'
 import {
   ActivityIndicator,
   Alert,
-  Image,
   Modal,
   Pressable,
   ScrollView,
@@ -135,8 +135,11 @@ export function TrackActionsModal() {
               {track.artworkUri ? (
                 <Image
                   source={{ uri: track.artworkUri }}
-                  blurRadius={44}
-                  resizeMode="cover"
+                  contentFit="cover"
+                  blurRadius={26}
+                  cachePolicy="memory-disk"
+                  recyclingKey={track.artworkUri}
+                  priority="low"
                   style={styles.headerBlurArt}
                 />
               ) : null}

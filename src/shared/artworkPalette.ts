@@ -4,8 +4,93 @@ import type { AccentPalette, ResolvedThemePalette } from './types'
 
 const SAMPLE_GRID_SIZE = 64
 const MAX_SAMPLE_PIXELS = SAMPLE_GRID_SIZE * SAMPLE_GRID_SIZE
-const CACHE_LIMIT = 200
+const CACHE_LIMIT = 64
 const paletteCache = new Map<string, ResolvedThemePalette>()
+
+function buildPaletteCacheKey(uri: string, fallback: AccentPalette): string {
+  return `${fallback.id}::${uri}`
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0
+}
+
+/**
+ * Validates and parses a serialized ResolvedThemePalette JSON string.
+ */
+export function parseCachedPaletteJson(raw: string): ResolvedThemePalette | null {
+  if (typeof raw !== 'string' || raw.trim().length === 0) {
+    return null
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return null
+    }
+    const obj = parsed as Record<string, unknown>
+    if (
+      !isNonEmptyString(obj.primary) ||
+      !isNonEmptyString(obj.onPrimary) ||
+      !isNonEmptyString(obj.glow) ||
+      !isNonEmptyString(obj.softBg) ||
+      !isNonEmptyString(obj.border) ||
+      !isNonEmptyString(obj.ambientTop) ||
+      !isNonEmptyString(obj.ambientBottom) ||
+      typeof obj.isDynamic !== 'boolean'
+    ) {
+      return null
+    }
+    return {
+      primary: obj.primary,
+      onPrimary: obj.onPrimary,
+      glow: obj.glow,
+      softBg: obj.softBg,
+      border: obj.border,
+      ambientTop: obj.ambientTop,
+      ambientBottom: obj.ambientBottom,
+      isDynamic: obj.isDynamic
+    }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Reads a palette synchronously from the bounded in-memory LRU cache.
+ */
+export function getMemoryCachedArtworkPalette(
+  uri: string | null | undefined,
+  fallback: AccentPalette
+): ResolvedThemePalette | null {
+  if (!uri) return null
+  const cacheKey = buildPaletteCacheKey(uri, fallback)
+  const cached = paletteCache.get(cacheKey)
+  if (!cached) return null
+  paletteCache.delete(cacheKey)
+  paletteCache.set(cacheKey, cached)
+  return cached
+}
+
+/**
+ * Inserts or refreshes a palette in the bounded in-memory LRU cache.
+ */
+export function seedMemoryArtworkPaletteCache(
+  uri: string | null | undefined,
+  fallback: AccentPalette,
+  palette: ResolvedThemePalette
+): void {
+  if (!uri) return
+  const cacheKey = buildPaletteCacheKey(uri, fallback)
+  if (paletteCache.has(cacheKey)) {
+    paletteCache.delete(cacheKey)
+  } else if (paletteCache.size >= CACHE_LIMIT) {
+    const oldestKey = paletteCache.keys().next().value
+    if (oldestKey !== undefined) {
+      paletteCache.delete(oldestKey)
+    }
+  }
+  paletteCache.set(cacheKey, palette)
+}
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value))
@@ -366,11 +451,8 @@ export async function extractThemePaletteFromUri(
     return presetToResolvedPalette(fallback)
   }
 
-  const cacheKey = `${fallback.id}::${uri}`
-  const cached = paletteCache.get(cacheKey)
+  const cached = getMemoryCachedArtworkPalette(uri, fallback)
   if (cached) {
-    paletteCache.delete(cacheKey)
-    paletteCache.set(cacheKey, cached)
     return cached
   }
 
@@ -378,14 +460,7 @@ export async function extractThemePaletteFromUri(
     const { File } = await import('expo-file-system')
     const bytes = await new File(uri).bytes()
     const palette = extractThemePaletteFromImageBytes(bytes, fallback)
-
-    if (paletteCache.size >= CACHE_LIMIT) {
-      const oldestKey = paletteCache.keys().next().value
-      if (oldestKey !== undefined) {
-        paletteCache.delete(oldestKey)
-      }
-    }
-    paletteCache.set(cacheKey, palette)
+    seedMemoryArtworkPaletteCache(uri, fallback, palette)
     return palette
   } catch {
     return presetToResolvedPalette(fallback)

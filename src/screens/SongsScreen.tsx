@@ -1,8 +1,9 @@
-import { Ionicons } from '@expo/vector-icons'
+import Ionicons from '@expo/vector-icons/Ionicons'
 import { useCallback, useMemo, useRef } from 'react'
 import {
   ActivityIndicator,
   FlatList,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -323,8 +324,11 @@ export function SongsScreen() {
               { paddingBottom: bottomInset },
               showAlphabetRail && styles.listRailPad
             ]}
-            initialNumToRender={18}
-            windowSize={9}
+            initialNumToRender={12}
+            maxToRenderPerBatch={10}
+            windowSize={5}
+            updateCellsBatchingPeriod={40}
+            removeClippedSubviews={Platform.OS === 'android'}
             ListEmptyComponent={
               <View style={styles.noMatch}>
                 <Text style={styles.noMatchText}>No songs match &quot;{searchQuery}&quot;</Text>

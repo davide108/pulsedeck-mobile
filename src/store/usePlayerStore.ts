@@ -1,8 +1,10 @@
 import { create } from 'zustand'
 import {
+  getCachedArtworkPalette,
   getCachedLyrics,
   getSetting,
   recordTrackPlay,
+  saveCachedArtworkPalette,
   saveCachedLyrics,
   setSetting,
   updateLyricsOffset,
@@ -12,7 +14,9 @@ import { mobileAudioEngine } from '../services/audioEngine'
 import { checkForGithubUpdate, GITHUB_RELEASES_URL } from '../services/updateService'
 import {
   extractThemePaletteFromUri,
-  presetToResolvedPalette
+  getMemoryCachedArtworkPalette,
+  presetToResolvedPalette,
+  seedMemoryArtworkPaletteCache
 } from '../shared/artworkPalette'
 import { fetchLyricsFromLrclib } from '../shared/lrclib'
 import {
@@ -192,21 +196,46 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     const { activeTrack, dynamicThemeEnabled, accentPreset } = get()
     const fallbackPreset = ACCENT_PRESETS[accentPreset] ?? ACCENT_PRESETS.indigo
     const seq = ++paletteRequestSeq
+    const artworkUri = activeTrack?.artworkUri ?? null
 
-    if (!dynamicThemeEnabled || !activeTrack?.artworkUri) {
+    if (!dynamicThemeEnabled || !artworkUri) {
       set({ resolvedPalette: presetToResolvedPalette(fallbackPreset) })
       return
     }
 
-    void extractThemePaletteFromUri(activeTrack.artworkUri, fallbackPreset)
-      .then((palette) => {
+    const memoryCached = getMemoryCachedArtworkPalette(artworkUri, fallbackPreset)
+    if (memoryCached) {
+      set({ resolvedPalette: memoryCached })
+      return
+    }
+
+    void (async () => {
+      try {
+        let dbCached: ResolvedThemePalette | null = null
+        try {
+          dbCached = await getCachedArtworkPalette(artworkUri)
+        } catch {
+          dbCached = null
+        }
+        if (seq !== paletteRequestSeq) return
+
+        if (dbCached && dbCached.isDynamic) {
+          seedMemoryArtworkPaletteCache(artworkUri, fallbackPreset, dbCached)
+          set({ resolvedPalette: dbCached })
+          return
+        }
+
+        const palette = await extractThemePaletteFromUri(artworkUri, fallbackPreset)
         if (seq !== paletteRequestSeq) return
         set({ resolvedPalette: palette })
-      })
-      .catch(() => {
+        if (palette.isDynamic) {
+          void saveCachedArtworkPalette(artworkUri, palette).catch(() => {})
+        }
+      } catch {
         if (seq !== paletteRequestSeq) return
         set({ resolvedPalette: presetToResolvedPalette(fallbackPreset) })
-      })
+      }
+    })()
   }
 
   return {

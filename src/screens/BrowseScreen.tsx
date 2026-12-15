@@ -1,8 +1,9 @@
-import { Ionicons } from '@expo/vector-icons'
+import Ionicons from '@expo/vector-icons/Ionicons'
 import { LinearGradient } from 'expo-linear-gradient'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   FlatList,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -316,6 +317,11 @@ export function BrowseScreen() {
             />
           )}
           contentContainerStyle={[styles.listContent, { paddingBottom: bottomInset }]}
+          initialNumToRender={12}
+          maxToRenderPerBatch={10}
+          windowSize={5}
+          updateCellsBatchingPeriod={40}
+          removeClippedSubviews={Platform.OS === 'android'}
         />
       </View>
     )
@@ -478,6 +484,11 @@ export function BrowseScreen() {
             )
           }
           contentContainerStyle={[styles.listContent, { paddingBottom: bottomInset }]}
+          initialNumToRender={12}
+          maxToRenderPerBatch={10}
+          windowSize={5}
+          updateCellsBatchingPeriod={40}
+          removeClippedSubviews={Platform.OS === 'android'}
           ListEmptyComponent={
             <View style={styles.empty}>
               <Text style={styles.emptyText}>

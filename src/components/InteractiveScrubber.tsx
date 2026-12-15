@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import {
   AppState,
   Pressable,
@@ -30,6 +30,7 @@ import { useReducedMotion } from '../hooks/useReducedMotion'
 import { formatDuration } from '../shared/format'
 import { triggerLightHaptic, triggerSelectionHaptic } from '../shared/haptics'
 import type { ResolvedThemePalette } from '../shared/types'
+import { usePlayerStore } from '../store/usePlayerStore'
 import { FONT_FAMILY, RADIUS, THEME } from '../theme/colors'
 
 interface InteractiveScrubberProps {
@@ -489,6 +490,34 @@ export function InteractiveScrubber({
     </View>
   )
 }
+
+export type PlayerScrubberProps = Omit<
+  InteractiveScrubberProps,
+  'currentTime' | 'duration'
+> & {
+  fallbackDuration: number
+}
+
+/**
+ * Store-connected wrapper around InteractiveScrubber that isolates high-frequency
+ * currentTime/duration updates from parent modal components.
+ */
+export const PlayerScrubber = memo(function PlayerScrubber({
+  fallbackDuration,
+  ...rest
+}: PlayerScrubberProps) {
+  const currentTime = usePlayerStore((s) => s.currentTime)
+  const duration = usePlayerStore((s) => s.duration)
+  const totalSec = duration > 0 ? duration : fallbackDuration
+
+  return (
+    <InteractiveScrubber
+      currentTime={currentTime}
+      duration={totalSec}
+      {...rest}
+    />
+  )
+})
 
 const styles = StyleSheet.create({
   root: {

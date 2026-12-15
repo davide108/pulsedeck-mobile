@@ -1,13 +1,17 @@
 import * as jpeg from 'jpeg-js'
 import * as UPNG from 'upng-js'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import {
+  clearArtworkPaletteCache,
   extractThemePaletteFromImageBytes,
   extractThemePaletteFromPixels,
   extractThemePaletteFromUri,
-  presetToResolvedPalette
+  getMemoryCachedArtworkPalette,
+  parseCachedPaletteJson,
+  presetToResolvedPalette,
+  seedMemoryArtworkPaletteCache
 } from '../src/shared/artworkPalette'
-import { ACCENT_PRESETS } from '../src/shared/types'
+import { ACCENT_PRESETS, type ResolvedThemePalette } from '../src/shared/types'
 
 function hexToRelativeLuminanceHsl(hex: string): number {
   const clean = hex.replace(/^#/, '')
@@ -60,6 +64,9 @@ function makeSolidRgba(
 }
 
 describe('artworkPalette extraction & theme conversion', () => {
+  beforeEach(() => {
+    clearArtworkPaletteCache()
+  })
   it('converts an accent preset into a non-dynamic ResolvedThemePalette', () => {
     const resolved = presetToResolvedPalette(ACCENT_PRESETS.indigo)
     expect(resolved.isDynamic).toBe(false)
@@ -151,5 +158,94 @@ describe('artworkPalette extraction & theme conversion', () => {
       ACCENT_PRESETS.violet
     )
     expect(missingResult).toEqual(presetToResolvedPalette(ACCENT_PRESETS.violet))
+  })
+
+  it('parses valid cached palette JSON and rejects malformed or incomplete payloads', () => {
+    const valid: ResolvedThemePalette = {
+      primary: '#E11D48',
+      onPrimary: '#FFFFFF',
+      glow: '#FDA4AF',
+      softBg: 'rgba(225, 29, 72, 0.18)',
+      border: 'rgba(225, 29, 72, 0.44)',
+      ambientTop: 'rgba(225, 29, 72, 0.3)',
+      ambientBottom: 'rgba(56, 189, 248, 0.16)',
+      isDynamic: true
+    }
+
+    expect(parseCachedPaletteJson(JSON.stringify(valid))).toEqual(valid)
+    expect(parseCachedPaletteJson(JSON.stringify({ ...valid, extra: 123 }))).toEqual(valid)
+
+    expect(parseCachedPaletteJson('')).toBeNull()
+    expect(parseCachedPaletteJson('   ')).toBeNull()
+    expect(parseCachedPaletteJson('{bad-json')).toBeNull()
+    expect(parseCachedPaletteJson('null')).toBeNull()
+    expect(parseCachedPaletteJson('[]')).toBeNull()
+    expect(parseCachedPaletteJson('"hello"')).toBeNull()
+
+    const { glow: _missingGlow, ...missingField } = valid
+    expect(parseCachedPaletteJson(JSON.stringify(missingField))).toBeNull()
+    expect(parseCachedPaletteJson(JSON.stringify({ ...valid, primary: '' }))).toBeNull()
+    expect(parseCachedPaletteJson(JSON.stringify({ ...valid, isDynamic: 'true' }))).toBeNull()
+  })
+
+  it('seeds, retrieves, isolates by fallback, and evicts entries beyond 64-entry LRU limit', () => {
+    const samplePalette: ResolvedThemePalette = {
+      ...presetToResolvedPalette(ACCENT_PRESETS.indigo),
+      isDynamic: true
+    }
+
+    expect(getMemoryCachedArtworkPalette(null, ACCENT_PRESETS.indigo)).toBeNull()
+    expect(getMemoryCachedArtworkPalette('file:///miss.jpg', ACCENT_PRESETS.indigo)).toBeNull()
+
+    seedMemoryArtworkPaletteCache('file:///cover.jpg', ACCENT_PRESETS.indigo, samplePalette)
+    expect(getMemoryCachedArtworkPalette('file:///cover.jpg', ACCENT_PRESETS.indigo)).toEqual(
+      samplePalette
+    )
+    expect(getMemoryCachedArtworkPalette('file:///cover.jpg', ACCENT_PRESETS.rose)).toBeNull()
+
+    clearArtworkPaletteCache()
+
+    const makePalette = (i: number): ResolvedThemePalette => ({
+      primary: `#${i.toString(16).padStart(6, '0').toUpperCase()}`,
+      onPrimary: '#FFFFFF',
+      glow: '#A5B4FC',
+      softBg: 'rgba(99, 102, 241, 0.18)',
+      border: 'rgba(99, 102, 241, 0.44)',
+      ambientTop: 'rgba(99, 102, 241, 0.3)',
+      ambientBottom: 'rgba(99, 102, 241, 0.16)',
+      isDynamic: true
+    })
+
+    for (let i = 0; i < 64; i++) {
+      seedMemoryArtworkPaletteCache(`file:///art-${i}.jpg`, ACCENT_PRESETS.indigo, makePalette(i))
+    }
+
+    // Adding a 65th entry evicts the least-recently-used entry (art-0)
+    seedMemoryArtworkPaletteCache('file:///art-64.jpg', ACCENT_PRESETS.indigo, makePalette(64))
+    expect(getMemoryCachedArtworkPalette('file:///art-0.jpg', ACCENT_PRESETS.indigo)).toBeNull()
+    expect(getMemoryCachedArtworkPalette('file:///art-1.jpg', ACCENT_PRESETS.indigo)).toEqual(
+      makePalette(1)
+    )
+    expect(getMemoryCachedArtworkPalette('file:///art-64.jpg', ACCENT_PRESETS.indigo)).toEqual(
+      makePalette(64)
+    )
+
+    // Reading art-2 refreshes its LRU recency so art-3 (oldest untouched) is evicted next
+    clearArtworkPaletteCache()
+    for (let i = 0; i < 64; i++) {
+      seedMemoryArtworkPaletteCache(`file:///track-${i}.jpg`, ACCENT_PRESETS.emerald, makePalette(i))
+    }
+    expect(getMemoryCachedArtworkPalette('file:///track-0.jpg', ACCENT_PRESETS.emerald)).toEqual(
+      makePalette(0)
+    )
+    seedMemoryArtworkPaletteCache(
+      'file:///track-64.jpg',
+      ACCENT_PRESETS.emerald,
+      makePalette(64)
+    )
+    expect(getMemoryCachedArtworkPalette('file:///track-0.jpg', ACCENT_PRESETS.emerald)).toEqual(
+      makePalette(0)
+    )
+    expect(getMemoryCachedArtworkPalette('file:///track-1.jpg', ACCENT_PRESETS.emerald)).toBeNull()
   })
 })

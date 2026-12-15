@@ -1,7 +1,8 @@
-import { Ionicons } from '@expo/vector-icons'
+import Ionicons from '@expo/vector-icons/Ionicons'
+import { Image } from 'expo-image'
 import { LinearGradient } from 'expo-linear-gradient'
 import { memo } from 'react'
-import { Image, StyleSheet, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 
 const GRADIENT_POOL: ReadonlyArray<[string, string]> = [
   ['#4F46E5', '#0EA5E9'],
@@ -39,7 +40,10 @@ export const ArtworkThumb = memo(function ArtworkThumb({
     return (
       <Image
         source={{ uri: artworkUri }}
-        resizeMode="cover"
+        contentFit="cover"
+        cachePolicy="memory-disk"
+        recyclingKey={artworkUri}
+        transition={0}
         style={[
           styles.image,
           { width: size, height: size, borderRadius: radius }
