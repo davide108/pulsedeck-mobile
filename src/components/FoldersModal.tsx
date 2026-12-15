@@ -12,7 +12,7 @@ import {
 } from 'react-native'
 import { useLibraryStore } from '../store/useLibraryStore'
 import { usePlayerStore } from '../store/usePlayerStore'
-import { THEME } from '../theme/colors'
+import { FONT_FAMILY, THEME } from '../theme/colors'
 
 export function FoldersModal() {
   const open = useLibraryStore((s) => s.foldersModalOpen)
@@ -224,11 +224,13 @@ const styles = StyleSheet.create({
     minWidth: 0
   },
   title: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 17,
     fontWeight: '700'
   },
   sub: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 12,
     marginTop: 2
@@ -259,6 +261,7 @@ const styles = StyleSheet.create({
   },
   scanText: {
     flex: 1,
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 12.5,
     fontWeight: '600'
@@ -275,6 +278,7 @@ const styles = StyleSheet.create({
     gap: 8
   },
   emptyText: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 13,
     textAlign: 'center',
@@ -305,11 +309,13 @@ const styles = StyleSheet.create({
     minWidth: 0
   },
   folderName: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 14,
     fontWeight: '600'
   },
   folderPath: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 12,
     marginTop: 2
@@ -334,6 +340,7 @@ const styles = StyleSheet.create({
     borderRadius: 14
   },
   primaryBtnText: {
+    fontFamily: FONT_FAMILY,
     color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '700'
@@ -351,6 +358,7 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.glassPanel
   },
   secondaryBtnText: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 13.5,
     fontWeight: '600'

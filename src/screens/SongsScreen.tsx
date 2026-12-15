@@ -20,7 +20,7 @@ import { buildShuffleOrder } from '../shared/playbackOrder'
 import type { MobileTrack, TrackSortBy } from '../shared/types'
 import { useLibraryStore } from '../store/useLibraryStore'
 import { usePlayerStore } from '../store/usePlayerStore'
-import { THEME, TYPE } from '../theme/colors'
+import { FONT_FAMILY, THEME, TYPE } from '../theme/colors'
 
 const SORT_OPTIONS: ReadonlyArray<{ id: TrackSortBy; label: string }> = [
   { id: 'title', label: 'Title' },
@@ -367,6 +367,7 @@ const styles = StyleSheet.create({
     ...TYPE.display
   },
   screenSub: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 12.5,
     marginTop: 2
@@ -385,6 +386,7 @@ const styles = StyleSheet.create({
     borderRadius: 999
   },
   pillBtnText: {
+    fontFamily: FONT_FAMILY,
     color: '#FFFFFF',
     fontSize: 12.5,
     fontWeight: '700'
@@ -402,6 +404,7 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.glass
   },
   pillBtnSecondaryText: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 12,
     fontWeight: '600'
@@ -433,6 +436,7 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 13.5,
     paddingVertical: 0
@@ -455,6 +459,7 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.glassPanel
   },
   sortLabel: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 12,
     fontWeight: '600'
@@ -486,11 +491,13 @@ const styles = StyleSheet.create({
     marginBottom: 4
   },
   emptyTitle: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 20,
     fontWeight: '700'
   },
   emptyBody: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 13.5,
     textAlign: 'center',
@@ -507,6 +514,7 @@ const styles = StyleSheet.create({
     borderRadius: 14
   },
   primaryCtaText: {
+    fontFamily: FONT_FAMILY,
     color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '700'
@@ -525,6 +533,7 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.glass
   },
   secondaryCtaText: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 13.5,
     fontWeight: '600'
@@ -534,6 +543,7 @@ const styles = StyleSheet.create({
     alignItems: 'center'
   },
   noMatchText: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 13.5
   }

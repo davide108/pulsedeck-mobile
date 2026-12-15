@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { LinearGradient } from 'expo-linear-gradient'
 import { useState } from 'react'
 import {
+  Image,
   Modal,
   Platform,
   Pressable,
@@ -11,11 +12,13 @@ import {
   Text,
   View
 } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { parseArtistList } from '../shared/artists'
 import { formatDuration } from '../shared/format'
+import { triggerLightHaptic, triggerSelectionHaptic } from '../shared/haptics'
 import { useLibraryStore } from '../store/useLibraryStore'
 import { usePlayerStore } from '../store/usePlayerStore'
-import { THEME } from '../theme/colors'
+import { FONT_FAMILY, RADIUS, THEME } from '../theme/colors'
 import { ArtworkThumb } from './ArtworkThumb'
 
 function formatSampleRateKhz(sampleRate: number | null): string {
@@ -26,8 +29,8 @@ function formatSampleRateKhz(sampleRate: number | null): string {
 
 function formatChannels(channels: number | null): string {
   if (channels === null || !Number.isFinite(channels) || channels <= 0) return '—'
-  if (channels === 1) return '1 (Mono)'
-  if (channels === 2) return '2 (Stereo)'
+  if (channels === 1) return 'Mono'
+  if (channels === 2) return 'Stereo'
   return `${channels} ch`
 }
 
@@ -36,18 +39,16 @@ function formatFileSizeMb(bytes: number | null): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
 }
 
-function formatDateTime(epochMs: number | null): string {
+function formatDateShort(epochMs: number | null): string {
   if (epochMs === null || !Number.isFinite(epochMs) || epochMs <= 0) return 'Never'
   try {
-    return new Date(epochMs).toLocaleString(undefined, {
+    return new Date(epochMs).toLocaleDateString(undefined, {
       year: 'numeric',
       month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
+      day: 'numeric'
     })
   } catch {
-    return new Date(epochMs).toISOString().slice(0, 16).replace('T', ' ')
+    return new Date(epochMs).toISOString().slice(0, 10)
   }
 }
 
@@ -63,24 +64,17 @@ function formatReadablePath(uri: string): string {
   }
 }
 
-interface DetailRowProps {
+interface MetadataRowItem {
   label: string
   value: string
-  isLast?: boolean
 }
 
-function DetailRow({ label, value, isLast = false }: DetailRowProps) {
-  return (
-    <View style={[styles.detailRow, isLast && styles.detailRowLast]}>
-      <Text style={styles.detailLabel}>{label}</Text>
-      <Text selectable style={styles.detailValue}>
-        {value}
-      </Text>
-    </View>
-  )
-}
-
+/**
+ * Clean, opaque tonal track metadata sheet featuring an editorial artwork hero,
+ * 3-tile audio specs bento strip, non-empty tag rows, activity strip, and file URI bar.
+ */
 export function TrackDetailsModal() {
+  const insets = useSafeAreaInsets()
   const track = useLibraryStore((s) => s.detailsTrack)
   const setDetailsTrack = useLibraryStore((s) => s.setDetailsTrack)
   const palette = usePlayerStore((s) => s.resolvedPalette)
@@ -88,6 +82,7 @@ export function TrackDetailsModal() {
   const [showRawUri, setShowRawUri] = useState(false)
 
   const close = () => {
+    triggerLightHaptic()
     setShowRawUri(false)
     setDetailsTrack(null)
   }
@@ -98,6 +93,25 @@ export function TrackDetailsModal() {
       ? track.uri
       : formatReadablePath(track.uri)
     : ''
+
+  const tagRows: MetadataRowItem[] = track
+    ? [
+        { label: 'Title', value: track.title },
+        {
+          label: artists.length > 1 ? 'Artists' : 'Artist',
+          value: artists.length > 0 ? artists.join(', ') : track.artist
+        },
+        { label: 'Album', value: track.album },
+        ...(track.albumArtist?.trim()
+          ? [{ label: 'Album Artist', value: track.albumArtist.trim() }]
+          : []),
+        ...(track.genre?.trim() ? [{ label: 'Genre', value: track.genre.trim() }] : []),
+        ...(track.year !== null ? [{ label: 'Year', value: String(track.year) }] : []),
+        ...(track.trackNumber !== null
+          ? [{ label: 'Track #', value: String(track.trackNumber) }]
+          : [])
+      ]
+    : []
 
   return (
     <Modal
@@ -113,75 +127,71 @@ export function TrackDetailsModal() {
             styles.sheet,
             {
               borderColor: palette.border,
-              borderTopColor: THEME.glassHighlight
+              borderTopColor: THEME.dockHighlight
             }
           ]}
           onPress={(e) => e.stopPropagation()}
         >
           {track && (
             <>
+              {/* Subtle atmospheric header behind top hero */}
+              {track.artworkUri ? (
+                <Image
+                  source={{ uri: track.artworkUri }}
+                  blurRadius={44}
+                  resizeMode="cover"
+                  style={styles.headerBlurArt}
+                />
+              ) : null}
               <LinearGradient
-                colors={[palette.softBg, 'rgba(23, 26, 38, 0)']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 0.9, y: 0.7 }}
+                colors={[palette.ambientTop, 'rgba(11, 13, 20, 0.85)', '#0B0D14']}
+                locations={[0, 0.45, 1]}
                 pointerEvents="none"
-                style={styles.sheetGlow}
+                style={styles.headerFade}
               />
 
+              {/* Minimal Header */}
               <View style={styles.grabberWrap}>
                 <View style={styles.grabber} />
               </View>
 
               <View style={styles.header}>
-                <View style={styles.headerLeft}>
-                  <View
-                    style={[
-                      styles.headerIconBadge,
-                      { backgroundColor: palette.softBg, borderColor: palette.border }
-                    ]}
-                  >
-                    <Ionicons
-                      name="information-circle-outline"
-                      size={18}
-                      color={palette.glow}
-                    />
-                  </View>
-                  <View>
-                    <Text style={styles.headerTitle}>Song Details</Text>
-                    <Text style={styles.headerSub} numberOfLines={1}>
-                      {track.filename}
-                    </Text>
-                  </View>
+                <View style={styles.headerMeta}>
+                  <Text style={styles.headerOverline}>TRACK INFO</Text>
+                  <Text numberOfLines={1} style={styles.headerFilename}>
+                    {track.filename}
+                  </Text>
                 </View>
 
                 <Pressable
                   onPress={close}
                   hitSlop={10}
-                  accessibilityLabel="Close song details"
+                  accessibilityRole="button"
+                  accessibilityLabel="Close track info"
                   style={({ pressed }) => [styles.closeBtn, pressed && styles.pressed]}
                 >
-                  <Ionicons name="close" size={20} color={THEME.textMuted} />
+                  <Ionicons name="close" size={20} color={THEME.text} />
                 </Pressable>
               </View>
 
               <ScrollView
                 style={styles.scroll}
-                contentContainerStyle={styles.scrollContent}
+                contentContainerStyle={[
+                  styles.scrollContent,
+                  { paddingBottom: Math.max(insets.bottom, 20) + 12 }
+                ]}
                 showsVerticalScrollIndicator={false}
               >
-                {/* Hero Card */}
-                <View
-                  style={[
-                    styles.heroCard,
-                    { borderColor: palette.border }
-                  ]}
-                >
-                  <ArtworkThumb
-                    artworkUri={track.artworkUri}
-                    seed={`${track.artist}:${track.title}`}
-                    size={76}
-                    radius={16}
-                  />
+                {/* Editorial Hero */}
+                <View style={styles.heroRow}>
+                  <View style={[styles.heroArtShadow, { shadowColor: palette.primary }]}>
+                    <ArtworkThumb
+                      artworkUri={track.artworkUri}
+                      seed={`${track.artist}:${track.title}`}
+                      size={88}
+                      radius={18}
+                    />
+                  </View>
                   <View style={styles.heroText}>
                     <Text numberOfLines={2} style={styles.heroTitle}>
                       {track.title}
@@ -192,95 +202,98 @@ export function TrackDetailsModal() {
                     <Text numberOfLines={1} style={styles.heroAlbum}>
                       {track.album}
                     </Text>
-                    <View style={styles.heroPills}>
-                      <View
-                        style={[
-                          styles.metaBadge,
-                          { backgroundColor: palette.softBg, borderColor: palette.border }
-                        ]}
-                      >
-                        <Text style={[styles.metaBadgeText, { color: palette.glow }]}>
-                          {formatDuration(track.duration)}
-                        </Text>
-                      </View>
-                      {track.codec && (
-                        <View style={styles.metaBadge}>
-                          <Text style={styles.metaBadgeText}>{track.codec.toUpperCase()}</Text>
-                        </View>
-                      )}
-                      {track.bitrate !== null && (
-                        <View style={styles.metaBadge}>
-                          <Text style={styles.metaBadgeText}>{track.bitrate} kbps</Text>
-                        </View>
-                      )}
-                    </View>
                   </View>
                 </View>
 
-                {/* Tag Metadata */}
-                <Text style={styles.sectionLabel}>TAGS & METADATA</Text>
-                <View style={styles.glassSection}>
-                  <DetailRow label="Title" value={track.title} />
-                  <DetailRow
-                    label={artists.length > 1 ? 'Artists' : 'Artist'}
-                    value={artists.length > 0 ? artists.join(', ') : track.artist}
-                  />
-                  <DetailRow label="Album" value={track.album} />
-                  <DetailRow label="Album Artist" value={track.albumArtist || '—'} />
-                  <DetailRow label="Genre" value={track.genre || '—'} />
-                  <DetailRow
-                    label="Year"
-                    value={track.year !== null ? String(track.year) : '—'}
-                  />
-                  <DetailRow
-                    label="Track #"
-                    value={track.trackNumber !== null ? String(track.trackNumber) : '—'}
-                    isLast
-                  />
+                {/* 3-Tile Audio Spec Bento Strip */}
+                <View style={styles.bentoRow}>
+                  <View style={styles.bentoTile}>
+                    <Text style={styles.bentoLabel}>FORMAT</Text>
+                    <Text numberOfLines={1} style={styles.bentoVal}>
+                      {track.codec ? track.codec.toUpperCase() : 'AUDIO'}
+                    </Text>
+                    <Text numberOfLines={1} style={styles.bentoSub}>
+                      {formatChannels(track.channels)}
+                    </Text>
+                  </View>
+
+                  <View style={styles.bentoTile}>
+                    <Text style={styles.bentoLabel}>QUALITY</Text>
+                    <Text numberOfLines={1} style={styles.bentoVal}>
+                      {track.bitrate !== null ? `${track.bitrate} kbps` : '—'}
+                    </Text>
+                    <Text numberOfLines={1} style={styles.bentoSub}>
+                      {formatSampleRateKhz(track.sampleRate)}
+                    </Text>
+                  </View>
+
+                  <View style={styles.bentoTile}>
+                    <Text style={styles.bentoLabel}>FILE</Text>
+                    <Text numberOfLines={1} style={styles.bentoVal}>
+                      {formatFileSizeMb(track.fileSize)}
+                    </Text>
+                    <Text numberOfLines={1} style={styles.bentoSub}>
+                      {formatDuration(track.duration)}
+                    </Text>
+                  </View>
                 </View>
 
-                {/* Technical Specs */}
-                <Text style={styles.sectionLabel}>AUDIO & FILE</Text>
-                <View style={styles.glassSection}>
-                  <DetailRow
-                    label="Format / Codec"
-                    value={track.codec ? track.codec.toUpperCase() : '—'}
-                  />
-                  <DetailRow
-                    label="Bitrate"
-                    value={track.bitrate !== null ? `${track.bitrate} kbps` : '—'}
-                  />
-                  <DetailRow
-                    label="Sample Rate"
-                    value={formatSampleRateKhz(track.sampleRate)}
-                  />
-                  <DetailRow label="Channels" value={formatChannels(track.channels)} />
-                  <DetailRow label="Duration" value={formatDuration(track.duration)} />
-                  <DetailRow
-                    label="File Size"
-                    value={formatFileSizeMb(track.fileSize)}
-                    isLast
-                  />
+                {/* Clean Tags Section */}
+                <Text style={styles.sectionLabel}>METADATA</Text>
+                <View style={styles.tonalSection}>
+                  {tagRows.map((row, idx) => (
+                    <View
+                      key={row.label}
+                      style={[
+                        styles.detailRow,
+                        idx === tagRows.length - 1 && styles.detailRowLast
+                      ]}
+                    >
+                      <Text style={styles.detailLabel}>{row.label}</Text>
+                      <Text selectable style={styles.detailValue}>
+                        {row.value}
+                      </Text>
+                    </View>
+                  ))}
                 </View>
 
-                {/* Playback History */}
-                <Text style={styles.sectionLabel}>LIBRARY ACTIVITY</Text>
-                <View style={styles.glassSection}>
-                  <DetailRow label="Play Count" value={String(track.playCount)} />
-                  <DetailRow label="Date Added" value={formatDateTime(track.addedAt)} />
-                  <DetailRow
-                    label="Last Played"
-                    value={formatDateTime(track.lastPlayedAt)}
-                    isLast
-                  />
+                {/* Compact Activity Strip */}
+                <Text style={styles.sectionLabel}>ACTIVITY</Text>
+                <View style={styles.activityStrip}>
+                  <View style={styles.activityCell}>
+                    <Text style={[styles.activityVal, { color: palette.glow }]}>
+                      {track.playCount}
+                    </Text>
+                    <Text style={styles.activityLbl}>Plays</Text>
+                  </View>
+                  <View style={styles.activityDivider} />
+                  <View style={styles.activityCell}>
+                    <Text numberOfLines={1} style={styles.activityValSmall}>
+                      {formatDateShort(track.addedAt)}
+                    </Text>
+                    <Text style={styles.activityLbl}>Added</Text>
+                  </View>
+                  <View style={styles.activityDivider} />
+                  <View style={styles.activityCell}>
+                    <Text numberOfLines={1} style={styles.activityValSmall}>
+                      {formatDateShort(track.lastPlayedAt)}
+                    </Text>
+                    <Text style={styles.activityLbl}>Last Played</Text>
+                  </View>
                 </View>
 
-                {/* File URI / Path */}
+                {/* Streamlined File Location */}
                 <View style={styles.uriHeaderRow}>
-                  <Text style={styles.sectionLabel}>FILE URI / PATH</Text>
+                  <Text style={styles.sectionLabel}>FILE LOCATION</Text>
                   <View style={styles.uriActions}>
                     <Pressable
-                      onPress={() => setShowRawUri((v) => !v)}
+                      onPress={() => {
+                        triggerSelectionHaptic()
+                        setShowRawUri((v) => !v)
+                      }}
+                      hitSlop={4}
+                      accessibilityRole="button"
+                      accessibilityLabel={showRawUri ? 'Show decoded path' : 'Show raw URI'}
                       style={({ pressed }) => [styles.uriChipBtn, pressed && styles.pressed]}
                     >
                       <Text style={styles.uriChipText}>
@@ -288,12 +301,16 @@ export function TrackDetailsModal() {
                       </Text>
                     </Pressable>
                     <Pressable
-                      onPress={() =>
+                      onPress={() => {
+                        triggerLightHaptic()
                         void Share.share({
                           message: track.uri,
                           title: track.filename
                         })
-                      }
+                      }}
+                      hitSlop={4}
+                      accessibilityRole="button"
+                      accessibilityLabel="Share file path"
                       style={({ pressed }) => [
                         styles.uriChipBtn,
                         { borderColor: palette.border, backgroundColor: palette.softBg },
@@ -305,25 +322,13 @@ export function TrackDetailsModal() {
                     </Pressable>
                   </View>
                 </View>
-                <View style={styles.uriPill}>
+
+                <View style={styles.uriCard}>
                   <Text selectable style={styles.uriText}>
                     {displayPath}
                   </Text>
                 </View>
               </ScrollView>
-
-              <View style={styles.footer}>
-                <Pressable
-                  onPress={close}
-                  style={({ pressed }) => [
-                    styles.doneBtn,
-                    { borderColor: palette.border, backgroundColor: palette.softBg },
-                    pressed && styles.pressed
-                  ]}
-                >
-                  <Text style={[styles.doneBtnText, { color: palette.glow }]}>Done</Text>
-                </Pressable>
-              </View>
             </>
           )}
         </Pressable>
@@ -335,23 +340,32 @@ export function TrackDetailsModal() {
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(4, 5, 10, 0.74)',
+    backgroundColor: 'rgba(4, 5, 10, 0.78)',
     justifyContent: 'flex-end'
   },
   sheet: {
-    backgroundColor: THEME.glassElevated,
-    borderTopLeftRadius: 26,
-    borderTopRightRadius: 26,
+    backgroundColor: '#0B0D14',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
     borderWidth: 1,
-    maxHeight: '86%',
-    overflow: 'hidden'
+    maxHeight: '88%',
+    overflow: 'hidden',
+    position: 'relative'
   },
-  sheetGlow: {
+  headerBlurArt: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
-    height: 180
+    height: 220,
+    opacity: 0.24
+  },
+  headerFade: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 230
   },
   grabberWrap: {
     alignItems: 'center',
@@ -361,51 +375,42 @@ const styles = StyleSheet.create({
     width: 38,
     height: 4,
     borderRadius: 2,
-    backgroundColor: 'rgba(255, 255, 255, 0.22)'
+    backgroundColor: 'rgba(255, 255, 255, 0.24)'
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
     paddingTop: 10,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: THEME.border
+    paddingBottom: 12
   },
-  headerLeft: {
+  headerMeta: {
     flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10
+    minWidth: 0
   },
-  headerIconBadge: {
-    width: 34,
-    height: 34,
-    borderRadius: 11,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center'
+  headerOverline: {
+    fontFamily: FONT_FAMILY,
+    color: THEME.textDim,
+    fontSize: 10.5,
+    fontWeight: '700',
+    letterSpacing: 1.2
   },
-  headerTitle: {
-    color: THEME.text,
-    fontSize: 16,
-    fontWeight: '700'
-  },
-  headerSub: {
+  headerFilename: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
-    fontSize: 11.5,
-    marginTop: 1
+    fontSize: 12.5,
+    fontWeight: '600',
+    marginTop: 2
   },
   closeBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: THEME.glassPanel,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.07)',
     borderWidth: 1,
-    borderColor: THEME.border,
+    borderColor: THEME.dockBorder,
     alignItems: 'center',
     justifyContent: 'center'
   },
@@ -416,18 +421,21 @@ const styles = StyleSheet.create({
     flexGrow: 0
   },
   scrollContent: {
-    padding: 16,
-    paddingBottom: 12,
-    gap: 10
+    paddingHorizontal: 18,
+    paddingTop: 4,
+    gap: 12
   },
-  heroCard: {
+  heroRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-    padding: 12,
-    borderRadius: 18,
-    borderWidth: 1,
-    backgroundColor: THEME.glassPanel
+    gap: 16,
+    paddingBottom: 4
+  },
+  heroArtShadow: {
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.42,
+    shadowRadius: 18,
+    elevation: 10
   },
   heroText: {
     flex: 1,
@@ -435,52 +443,73 @@ const styles = StyleSheet.create({
     gap: 3
   },
   heroTitle: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
-    fontSize: 16,
-    fontWeight: '800'
+    fontSize: 20,
+    fontWeight: '800',
+    letterSpacing: -0.3
   },
   heroArtist: {
-    fontSize: 13,
+    fontFamily: FONT_FAMILY,
+    fontSize: 14.5,
     fontWeight: '600'
   },
   heroAlbum: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
-    fontSize: 12
+    fontSize: 12.5
   },
-  heroPills: {
+  bentoRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginTop: 4
+    gap: 8
   },
-  metaBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 999,
+  bentoTile: {
+    flex: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 11,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
-    borderColor: THEME.border,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)'
+    borderColor: THEME.dockBorder,
+    borderTopColor: THEME.glassHighlight,
+    backgroundColor: THEME.surfaceHigh,
+    gap: 2
   },
-  metaBadgeText: {
-    color: THEME.textMuted,
-    fontSize: 11,
+  bentoLabel: {
+    fontFamily: FONT_FAMILY,
+    color: THEME.textDim,
+    fontSize: 10,
     fontWeight: '700',
+    letterSpacing: 0.8
+  },
+  bentoVal: {
+    fontFamily: FONT_FAMILY,
+    color: THEME.text,
+    fontSize: 13.5,
+    fontWeight: '700',
+    marginTop: 2,
+    fontVariant: ['tabular-nums']
+  },
+  bentoSub: {
+    fontFamily: FONT_FAMILY,
+    color: THEME.textMuted,
+    fontSize: 11.5,
     fontVariant: ['tabular-nums']
   },
   sectionLabel: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textDim,
     fontSize: 11,
     fontWeight: '700',
-    letterSpacing: 0.9,
-    marginTop: 6,
-    marginBottom: 2
+    letterSpacing: 1.0,
+    marginTop: 4,
+    marginBottom: -4
   },
-  glassSection: {
-    borderRadius: 16,
+  tonalSection: {
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
-    borderColor: THEME.border,
+    borderColor: THEME.dockBorder,
     borderTopColor: THEME.glassHighlight,
-    backgroundColor: THEME.glassPanel,
+    backgroundColor: THEME.surfaceLow,
     paddingHorizontal: 14
   },
   detailRow: {
@@ -488,32 +517,73 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: 12,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.06)'
+    paddingVertical: 11,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: THEME.divider
   },
   detailRowLast: {
     borderBottomWidth: 0
   },
   detailLabel: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 12.5,
     fontWeight: '600',
-    width: 112
+    width: 104
   },
   detailValue: {
     flex: 1,
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: '600',
     textAlign: 'right',
     fontVariant: ['tabular-nums']
+  },
+  activityStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: THEME.dockBorder,
+    borderTopColor: THEME.glassHighlight,
+    backgroundColor: THEME.surfaceLow,
+    paddingVertical: 12
+  },
+  activityCell: {
+    flex: 1,
+    alignItems: 'center',
+    paddingHorizontal: 6,
+    gap: 2
+  },
+  activityDivider: {
+    width: StyleSheet.hairlineWidth,
+    height: 28,
+    backgroundColor: THEME.divider
+  },
+  activityVal: {
+    fontFamily: FONT_FAMILY,
+    fontSize: 18,
+    fontWeight: '800',
+    fontVariant: ['tabular-nums']
+  },
+  activityValSmall: {
+    fontFamily: FONT_FAMILY,
+    color: THEME.text,
+    fontSize: 12.5,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums']
+  },
+  activityLbl: {
+    fontFamily: FONT_FAMILY,
+    color: THEME.textMuted,
+    fontSize: 11
   },
   uriHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 6
+    marginTop: 4
   },
   uriActions: {
     flexDirection: 'row',
@@ -524,48 +594,31 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: THEME.border,
-    backgroundColor: THEME.glassPanel
+    backgroundColor: THEME.surfaceHigh
   },
   uriChipText: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 11,
     fontWeight: '700'
   },
-  uriPill: {
-    borderRadius: 14,
+  uriCard: {
+    borderRadius: RADIUS.md,
     borderWidth: 1,
-    borderColor: THEME.border,
-    backgroundColor: 'rgba(7, 9, 15, 0.65)',
+    borderColor: THEME.dockBorder,
+    backgroundColor: '#07090E',
     paddingHorizontal: 12,
-    paddingVertical: 10
+    paddingVertical: 11
   },
   uriText: {
     color: THEME.textMuted,
     fontSize: 11.5,
     lineHeight: 17,
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace'
-  },
-  footer: {
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 20,
-    borderTopWidth: 1,
-    borderTopColor: THEME.border
-  },
-  doneBtn: {
-    paddingVertical: 11,
-    borderRadius: 14,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  doneBtnText: {
-    fontSize: 13.5,
-    fontWeight: '700'
   }
 })

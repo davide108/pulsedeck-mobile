@@ -3,10 +3,10 @@ import { LinearGradient } from 'expo-linear-gradient'
 import { Pressable, StyleSheet, View } from 'react-native'
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated'
 import { useReducedMotion } from '../hooks/useReducedMotion'
-import { triggerLightHaptic, triggerSelectionHaptic } from '../shared/haptics'
+import { triggerSelectionHaptic } from '../shared/haptics'
 import type { ResolvedThemePalette } from '../shared/types'
 import type { NowPlayingViewMode } from '../store/usePlayerStore'
-import { RADIUS, THEME } from '../theme/colors'
+import { FONT_FAMILY, RADIUS, THEME } from '../theme/colors'
 
 interface ModeTabConfig {
   id: NowPlayingViewMode
@@ -24,19 +24,17 @@ const MODE_TABS: ReadonlyArray<ModeTabConfig> = [
 interface NowPlayingDockProps {
   activeView: NowPlayingViewMode
   onSelectView: (view: NowPlayingViewMode) => void
-  onOpenDetails: () => void
   upcomingCount: number
   palette: ResolvedThemePalette
   bottomInset: number
 }
 
 /**
- * Floating smoked-glass action dock for Now Playing matching the main MorphingTabBar.
+ * Floating smoked-glass 3-mode dock (Player / Lyrics / Queue) matching the main MorphingTabBar.
  */
 export function NowPlayingDock({
   activeView,
   onSelectView,
-  onOpenDetails,
   upcomingCount,
   palette,
   bottomInset
@@ -124,23 +122,6 @@ export function NowPlayingDock({
             </Animated.View>
           )
         })}
-
-        <Pressable
-          onPress={() => {
-            triggerLightHaptic()
-            onOpenDetails()
-          }}
-          hitSlop={4}
-          accessibilityRole="button"
-          accessibilityLabel="Song technical details"
-          style={({ pressed }) => [styles.inactiveBtn, pressed && styles.pressed]}
-        >
-          <Ionicons
-            name="information-circle-outline"
-            size={21}
-            color={THEME.textDim}
-          />
-        </Pressable>
       </View>
     </View>
   )
@@ -148,7 +129,7 @@ export function NowPlayingDock({
 
 const styles = StyleSheet.create({
   capsule: {
-    marginHorizontal: 14,
+    marginHorizontal: 20,
     padding: 5,
     borderRadius: RADIUS.pill,
     borderWidth: 1,
@@ -165,7 +146,7 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'space-around',
     gap: 6
   },
   itemWrap: {
@@ -185,9 +166,9 @@ const styles = StyleSheet.create({
     borderRadius: 3
   },
   inactiveBtn: {
-    minWidth: 48,
+    minWidth: 52,
     minHeight: 48,
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     borderRadius: RADIUS.pill,
     borderWidth: 1,
     borderColor: 'transparent',
@@ -200,11 +181,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 7,
     minHeight: 48,
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
     borderRadius: RADIUS.pill,
     borderWidth: 1
   },
   activeLabel: {
+    fontFamily: FONT_FAMILY,
     fontSize: 13.5,
     fontWeight: '700',
     letterSpacing: 0.1

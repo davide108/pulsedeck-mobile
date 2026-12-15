@@ -34,7 +34,7 @@ import { buildShuffleOrder } from '../shared/playbackOrder'
 import type { MobileTrack } from '../shared/types'
 import { useLibraryStore } from '../store/useLibraryStore'
 import { usePlayerStore } from '../store/usePlayerStore'
-import { RADIUS, THEME, TYPE } from '../theme/colors'
+import { FONT_FAMILY, RADIUS, THEME, TYPE } from '../theme/colors'
 
 interface GroupItem {
   key: string
@@ -536,6 +536,7 @@ const styles = StyleSheet.create({
     borderColor: 'transparent'
   },
   segText: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 13,
     fontWeight: '700',
@@ -555,6 +556,7 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 13.5,
     paddingVertical: 0
@@ -611,11 +613,13 @@ const styles = StyleSheet.create({
     gap: 2
   },
   albumCardTitle: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 13.5,
     fontWeight: '700'
   },
   albumCardSub: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 11.5,
     fontVariant: ['tabular-nums']
@@ -628,11 +632,13 @@ const styles = StyleSheet.create({
     minWidth: 0
   },
   groupName: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 14.5,
     fontWeight: '600'
   },
   groupCount: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 12,
     marginTop: 2,
@@ -655,12 +661,14 @@ const styles = StyleSheet.create({
     paddingRight: 4
   },
   backLabel: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 14,
     fontWeight: '600'
   },
   stickyTitle: {
     flex: 1,
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 15,
     fontWeight: '700',
@@ -679,6 +687,7 @@ const styles = StyleSheet.create({
     borderRadius: 999
   },
   pillBtnText: {
+    fontFamily: FONT_FAMILY,
     color: '#FFFFFF',
     fontSize: 12.5,
     fontWeight: '700'
@@ -719,18 +728,21 @@ const styles = StyleSheet.create({
     minWidth: 0
   },
   groupTitle: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 21,
     fontWeight: '800',
     letterSpacing: -0.3
   },
   groupArtistSub: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 13.5,
     fontWeight: '600',
     marginTop: 2
   },
   groupSub: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 12.5,
     marginTop: 3,
@@ -745,6 +757,7 @@ const styles = StyleSheet.create({
     alignItems: 'center'
   },
   emptyText: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 13.5,
     textAlign: 'center'

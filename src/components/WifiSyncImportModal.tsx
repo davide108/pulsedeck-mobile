@@ -32,7 +32,7 @@ import {
   type WifiSyncManifest
 } from '../shared/wifiSync'
 import { usePlayerStore } from '../store/usePlayerStore'
-import { THEME } from '../theme/colors'
+import { FONT_FAMILY, THEME } from '../theme/colors'
 
 type ModalStep = 'connect' | 'connecting' | 'preview' | 'importing' | 'done'
 type ConnectMode = 'qr' | 'manual'
@@ -891,11 +891,13 @@ const styles = StyleSheet.create({
     minWidth: 0
   },
   title: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 17,
     fontWeight: '700'
   },
   sub: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 12,
     marginTop: 2
@@ -938,6 +940,7 @@ const styles = StyleSheet.create({
   },
   errorText: {
     flex: 1,
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 12.5,
     lineHeight: 18
@@ -963,6 +966,7 @@ const styles = StyleSheet.create({
     borderColor: 'transparent'
   },
   segmentText: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 13,
     fontWeight: '600'
@@ -994,6 +998,7 @@ const styles = StyleSheet.create({
   },
   cameraHint: {
     marginTop: 14,
+    fontFamily: FONT_FAMILY,
     color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '600',
@@ -1015,11 +1020,13 @@ const styles = StyleSheet.create({
     gap: 10
   },
   cameraFallbackTitle: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 15,
     fontWeight: '700'
   },
   cameraFallbackText: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 12.5,
     textAlign: 'center',
@@ -1032,6 +1039,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4
   },
   textLink: {
+    fontFamily: FONT_FAMILY,
     fontSize: 12.5,
     fontWeight: '600'
   },
@@ -1042,6 +1050,7 @@ const styles = StyleSheet.create({
     gap: 6
   },
   fieldLabel: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 12,
     fontWeight: '600'
@@ -1052,6 +1061,7 @@ const styles = StyleSheet.create({
     borderColor: THEME.border,
     borderTopColor: THEME.glassHighlight,
     backgroundColor: THEME.glass,
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     paddingHorizontal: 14,
     paddingVertical: 11,
@@ -1073,6 +1083,7 @@ const styles = StyleSheet.create({
   },
   linkBadgeText: {
     flex: 1,
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 12.5,
     fontWeight: '600'
@@ -1083,11 +1094,13 @@ const styles = StyleSheet.create({
     gap: 10
   },
   centerTitle: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 15.5,
     fontWeight: '700'
   },
   centerSub: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 12.5
   },
@@ -1126,11 +1139,13 @@ const styles = StyleSheet.create({
     minWidth: 0
   },
   infoTitle: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 16,
     fontWeight: '700'
   },
   infoSub: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 12.5,
     marginTop: 2
@@ -1148,6 +1163,7 @@ const styles = StyleSheet.create({
   },
   likedBadgeText: {
     flex: 1,
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 12,
     fontWeight: '600'
@@ -1167,11 +1183,13 @@ const styles = StyleSheet.create({
     alignItems: 'center'
   },
   statValue: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 16,
     fontWeight: '800'
   },
   statLabel: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 11,
     textAlign: 'center',
@@ -1184,11 +1202,13 @@ const styles = StyleSheet.create({
     gap: 8
   },
   progressTitle: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 14,
     fontWeight: '700'
   },
   progressCount: {
+    fontFamily: FONT_FAMILY,
     fontSize: 13,
     fontWeight: '700'
   },
@@ -1203,15 +1223,18 @@ const styles = StyleSheet.create({
     borderRadius: 999
   },
   currentTrack: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 12.5
   },
   bytesSub: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textDim,
     fontSize: 11.5,
     textAlign: 'center'
   },
   noteText: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 12
   },
@@ -1219,11 +1242,13 @@ const styles = StyleSheet.create({
     gap: 3
   },
   failedHeading: {
+    fontFamily: FONT_FAMILY,
     color: THEME.danger,
     fontSize: 12,
     fontWeight: '700'
   },
   failedItem: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 12
   },
@@ -1239,6 +1264,7 @@ const styles = StyleSheet.create({
     borderRadius: 14
   },
   primaryBtnText: {
+    fontFamily: FONT_FAMILY,
     color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '700'
@@ -1256,6 +1282,7 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.glassPanel
   },
   secondaryBtnText: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 13.5,
     fontWeight: '600'

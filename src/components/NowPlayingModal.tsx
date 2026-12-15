@@ -12,6 +12,7 @@ import {
 } from 'react-native'
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler'
 import Animated, {
+  Easing,
   Extrapolation,
   interpolate,
   useAnimatedStyle,
@@ -26,7 +27,7 @@ import { parseArtistList } from '../shared/artists'
 import { triggerLightHaptic, triggerMediumHaptic } from '../shared/haptics'
 import { useLibraryStore } from '../store/useLibraryStore'
 import { usePlayerStore } from '../store/usePlayerStore'
-import { RADIUS, THEME } from '../theme/colors'
+import { FONT_FAMILY, RADIUS, THEME } from '../theme/colors'
 import { ArtworkThumb } from './ArtworkThumb'
 import { InteractiveScrubber } from './InteractiveScrubber'
 import { LyricsView } from './LyricsView'
@@ -75,7 +76,6 @@ export function NowPlayingModal() {
 
   const toggleTrackLike = useLibraryStore((s) => s.toggleTrackLike)
   const setActionTrack = useLibraryStore((s) => s.setActionTrack)
-  const openTrackDetails = useLibraryStore((s) => s.openTrackDetails)
   const setActiveTab = useLibraryStore((s) => s.setActiveTab)
   const setBrowseSubTab = useLibraryStore((s) => s.setBrowseSubTab)
   const selectArtist = useLibraryStore((s) => s.selectArtist)
@@ -114,9 +114,10 @@ export function NowPlayingModal() {
           sheetTranslateY.value = windowHeight
         }
         sheetTranslateY.value = withSpring(0, {
-          damping: 24,
-          stiffness: 240,
-          mass: 0.9
+          damping: 28,
+          stiffness: 250,
+          mass: 0.9,
+          overshootClamping: true
         })
       }
       return
@@ -191,10 +192,11 @@ export function NowPlayingModal() {
     void skipPrevious()
   }, [skipPrevious])
 
-  // Header drag handle dismiss gesture
+  // Header drag handle dismiss gesture (attached only to grabber + center title, not side buttons)
   const headerDismissGesture = usePanGesture({
-    activeOffsetY: [10, 999],
-    failOffsetX: [-20, 20],
+    activeOffsetY: 12,
+    failOffsetY: -10,
+    failOffsetX: [-16, 16],
     onUpdate: (e) => {
       'worklet'
       sheetTranslateY.value = Math.max(0, e.translationY)
@@ -207,14 +209,15 @@ export function NowPlayingModal() {
         sheetTranslateY.value =
           reducedMotionSV.value === 1
             ? 0
-            : withSpring(0, { damping: 24, stiffness: 260 })
+            : withSpring(0, { damping: 28, stiffness: 250, overshootClamping: true })
       }
     }
   })
 
   // Vertical pull-down dismiss from the artwork stage area
   const stageDismissGesture = usePanGesture({
-    activeOffsetY: [20, 999],
+    activeOffsetY: 18,
+    failOffsetY: -14,
     failOffsetX: [-18, 18],
     onUpdate: (e) => {
       'worklet'
@@ -228,18 +231,18 @@ export function NowPlayingModal() {
         sheetTranslateY.value =
           reducedMotionSV.value === 1
             ? 0
-            : withSpring(0, { damping: 24, stiffness: 260 })
+            : withSpring(0, { damping: 28, stiffness: 250, overshootClamping: true })
       }
     }
   })
 
-  // Horizontal artwork swipe to skip next / previous track
+  // Horizontal artwork swipe to skip next / previous track (low-bounce timing settle)
   const artworkSwipeGesture = usePanGesture({
     activeOffsetX: [-18, 18],
     failOffsetY: [-18, 18],
     onUpdate: (e) => {
       'worklet'
-      artworkTranslateX.value = Math.max(-72, Math.min(72, e.translationX * 0.55))
+      artworkTranslateX.value = Math.max(-52, Math.min(52, e.translationX * 0.4))
     },
     onDeactivate: (e) => {
       'worklet'
@@ -253,7 +256,7 @@ export function NowPlayingModal() {
       artworkTranslateX.value =
         reducedMotionSV.value === 1
           ? 0
-          : withSpring(0, { damping: 20, stiffness: 300 })
+          : withTiming(0, { duration: 190, easing: Easing.out(Easing.cubic) })
     }
   })
 
@@ -400,42 +403,46 @@ export function NowPlayingModal() {
           style={StyleSheet.absoluteFill}
         />
 
-        {/* Drag Handle + Minimal Header */}
-        <GestureDetector gesture={headerDismissGesture}>
-          <View style={styles.headerWrap}>
-            <View style={styles.dragHandle} />
-            <View style={styles.header}>
-              <ScalePressButton
-                onPress={() => {
-                  triggerLightHaptic()
-                  setNowPlayingOpen(false)
-                }}
-                accessibilityLabel="Dismiss now playing"
-                style={styles.headerIconBtn}
-              >
-                <Ionicons name="chevron-down" size={23} color={THEME.text} />
-              </ScalePressButton>
+        {/* Drag Handle + Minimal Header (pan detector excludes side buttons so taps work reliably) */}
+        <View style={styles.headerWrap}>
+          <GestureDetector gesture={headerDismissGesture}>
+            <View style={styles.dragHandleHitZone}>
+              <View style={styles.dragHandle} />
+            </View>
+          </GestureDetector>
+          <View style={styles.header}>
+            <ScalePressButton
+              onPress={() => {
+                triggerLightHaptic()
+                setNowPlayingOpen(false)
+              }}
+              accessibilityLabel="Dismiss now playing"
+              style={styles.headerIconBtn}
+            >
+              <Ionicons name="chevron-down" size={23} color={THEME.text} />
+            </ScalePressButton>
 
+            <GestureDetector gesture={headerDismissGesture}>
               <View style={styles.headerCenter}>
                 <Text style={styles.headerOverline}>NOW PLAYING</Text>
                 <Text numberOfLines={1} style={styles.headerSub}>
                   {subtitleSource}
                 </Text>
               </View>
+            </GestureDetector>
 
-              <ScalePressButton
-                onPress={() => {
-                  triggerLightHaptic()
-                  setActionTrack(activeTrack)
-                }}
-                accessibilityLabel="More track actions"
-                style={styles.headerIconBtn}
-              >
-                <Ionicons name="ellipsis-horizontal" size={20} color={THEME.text} />
-              </ScalePressButton>
-            </View>
+            <ScalePressButton
+              onPress={() => {
+                triggerLightHaptic()
+                setActionTrack(activeTrack)
+              }}
+              accessibilityLabel="More track actions"
+              style={styles.headerIconBtn}
+            >
+              <Ionicons name="ellipsis-horizontal" size={20} color={THEME.text} />
+            </ScalePressButton>
           </View>
-        </GestureDetector>
+        </View>
 
         {/* Body Content */}
         <View style={styles.body}>
@@ -690,7 +697,6 @@ export function NowPlayingModal() {
         <NowPlayingDock
           activeView={viewMode}
           onSelectView={(v) => setNowPlayingOpen(true, v)}
-          onOpenDetails={() => void openTrackDetails(activeTrack)}
           upcomingCount={upcomingCount}
           palette={resolvedPalette}
           bottomInset={insets.bottom}
@@ -718,16 +724,21 @@ const styles = StyleSheet.create({
   },
   headerWrap: {
     paddingHorizontal: 18,
-    paddingTop: 6,
+    paddingTop: 2,
     paddingBottom: 4,
+    alignItems: 'center'
+  },
+  dragHandleHitZone: {
+    width: 120,
+    paddingTop: 6,
+    paddingBottom: 8,
     alignItems: 'center'
   },
   dragHandle: {
     width: 38,
     height: 4.5,
     borderRadius: 3,
-    backgroundColor: 'rgba(255, 255, 255, 0.28)',
-    marginBottom: 8
+    backgroundColor: 'rgba(255, 255, 255, 0.28)'
   },
   header: {
     width: '100%',
@@ -752,12 +763,14 @@ const styles = StyleSheet.create({
     alignItems: 'center'
   },
   headerOverline: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textDim,
     fontSize: 10.5,
     fontWeight: '800',
     letterSpacing: 1.2
   },
   headerSub: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 12.5,
     fontWeight: '600',
@@ -798,6 +811,7 @@ const styles = StyleSheet.create({
     minWidth: 0
   },
   trackTitle: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 23,
     fontWeight: '800',
@@ -809,6 +823,7 @@ const styles = StyleSheet.create({
     marginTop: 4
   },
   artistText: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 15.5,
     fontWeight: '500'
@@ -856,6 +871,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: -6,
     right: -7,
+    fontFamily: FONT_FAMILY,
     fontSize: 10,
     fontWeight: '800'
   },

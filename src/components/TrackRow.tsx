@@ -10,7 +10,7 @@ import {
   type MobileTrack,
   type ResolvedThemePalette
 } from '../shared/types'
-import { RADIUS, THEME } from '../theme/colors'
+import { FONT_FAMILY, RADIUS, THEME } from '../theme/colors'
 import { ArtworkThumb } from './ArtworkThumb'
 import { EqualizerBars } from './EqualizerBars'
 
@@ -189,6 +189,7 @@ const styles = StyleSheet.create({
   },
   title: {
     flexShrink: 1,
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 14.5,
     fontWeight: '600'
@@ -201,14 +202,17 @@ const styles = StyleSheet.create({
   },
   artist: {
     flexShrink: 1,
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 12.5
   },
   durationDot: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textDim,
     fontSize: 12
   },
   duration: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textDim,
     fontSize: 12,
     fontVariant: ['tabular-nums']

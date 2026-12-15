@@ -17,7 +17,7 @@ import { useReducedMotion } from '../hooks/useReducedMotion'
 import { ALPHABET_BUCKETS, resolveNearestLetterIndex } from '../shared/alphabetIndex'
 import { triggerSelectionHaptic } from '../shared/haptics'
 import type { ResolvedThemePalette } from '../shared/types'
-import { THEME } from '../theme/colors'
+import { FONT_FAMILY, THEME } from '../theme/colors'
 
 interface AlphabetRailProps {
   indexMap: Record<string, number>
@@ -237,6 +237,7 @@ const styles = StyleSheet.create({
     gap: 1
   },
   letter: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 9.5,
     fontWeight: '700',
@@ -262,6 +263,7 @@ const styles = StyleSheet.create({
     elevation: 10
   },
   bubbleText: {
+    fontFamily: FONT_FAMILY,
     fontSize: 24,
     fontWeight: '800'
   }

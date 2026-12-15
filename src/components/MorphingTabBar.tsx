@@ -5,7 +5,7 @@ import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanim
 import { useReducedMotion } from '../hooks/useReducedMotion'
 import { triggerSelectionHaptic } from '../shared/haptics'
 import type { LibraryTab, ResolvedThemePalette } from '../shared/types'
-import { RADIUS, THEME } from '../theme/colors'
+import { FONT_FAMILY, RADIUS, THEME } from '../theme/colors'
 
 interface TabItemConfig {
   id: LibraryTab
@@ -166,6 +166,7 @@ const styles = StyleSheet.create({
     borderWidth: 1
   },
   activeLabel: {
+    fontFamily: FONT_FAMILY,
     fontSize: 13,
     fontWeight: '700',
     letterSpacing: 0.1

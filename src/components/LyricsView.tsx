@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons'
-import { LinearGradient } from 'expo-linear-gradient'
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
 import {
   ActivityIndicator,
@@ -15,7 +14,7 @@ import { triggerLightHaptic, triggerSelectionHaptic } from '../shared/haptics'
 import { findActiveLyricIndex, parseLrc } from '../shared/lrcParser'
 import type { MobileTrack, ResolvedThemePalette } from '../shared/types'
 import type { LyricsViewState } from '../store/usePlayerStore'
-import { RADIUS, THEME } from '../theme/colors'
+import { FONT_FAMILY, RADIUS, THEME } from '../theme/colors'
 import { ArtworkThumb } from './ArtworkThumb'
 
 interface LyricsViewProps {
@@ -34,8 +33,8 @@ interface LineLayout {
 }
 
 /**
- * Full-bleed atmospheric synchronized lyrics surface with smart auto-scroll
- * that yields cleanly to manual scrolling and lets listeners tap any line to seek.
+ * Full-bleed atmospheric synchronized lyrics surface seamlessly layered over the
+ * artwork backdrop without hard boxes or fade bars.
  */
 export function LyricsView({
   track,
@@ -125,12 +124,12 @@ export function LyricsView({
 
   return (
     <View style={styles.root}>
-      {/* Compact Track Header Strip */}
+      {/* Compact Seamless Track Header Strip */}
       <View style={styles.topStrip}>
         <ArtworkThumb
           artworkUri={track.artworkUri}
           seed={`${track.artist}:${track.title}`}
-          size={38}
+          size={36}
           radius={9}
         />
         <View style={styles.trackMeta}>
@@ -223,7 +222,7 @@ export function LyricsView({
         </View>
       )}
 
-      {/* Full-Bleed Lyrics Body */}
+      {/* Seamless Full-Bleed Lyrics Body */}
       <View style={styles.body} onLayout={handleViewportLayout}>
         {lyricsState.loading ? (
           <View style={styles.centered}>
@@ -283,18 +282,6 @@ export function LyricsView({
               })}
             </ScrollView>
 
-            {/* Atmospheric edge fades */}
-            <LinearGradient
-              colors={['rgba(9, 10, 15, 0.72)', 'rgba(9, 10, 15, 0)']}
-              pointerEvents="none"
-              style={styles.topFade}
-            />
-            <LinearGradient
-              colors={['rgba(9, 10, 15, 0)', 'rgba(9, 10, 15, 0.78)']}
-              pointerEvents="none"
-              style={styles.bottomFade}
-            />
-
             {userScrolling && activeLineIdx >= 0 && (
               <Pressable
                 onPress={handleResyncScroll}
@@ -317,24 +304,12 @@ export function LyricsView({
             )}
           </>
         ) : lyricsState.record?.plainLyrics ? (
-          <>
-            <ScrollView
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={styles.scrollContent}
-            >
-              <Text style={styles.plainLyrics}>{lyricsState.record.plainLyrics}</Text>
-            </ScrollView>
-            <LinearGradient
-              colors={['rgba(9, 10, 15, 0.72)', 'rgba(9, 10, 15, 0)']}
-              pointerEvents="none"
-              style={styles.topFade}
-            />
-            <LinearGradient
-              colors={['rgba(9, 10, 15, 0)', 'rgba(9, 10, 15, 0.78)']}
-              pointerEvents="none"
-              style={styles.bottomFade}
-            />
-          </>
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.scrollContent}
+          >
+            <Text style={styles.plainLyrics}>{lyricsState.record.plainLyrics}</Text>
+          </ScrollView>
         ) : (
           <View style={styles.centered}>
             <Ionicons name="mic-off-outline" size={38} color={THEME.textDim} />
@@ -367,7 +342,8 @@ export function LyricsView({
 
 const styles = StyleSheet.create({
   root: {
-    flex: 1
+    flex: 1,
+    backgroundColor: 'transparent'
   },
   pressed: {
     opacity: 0.72
@@ -384,11 +360,13 @@ const styles = StyleSheet.create({
     minWidth: 0
   },
   trackTitle: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 14.5,
     fontWeight: '700'
   },
   trackArtist: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 12.5,
     marginTop: 1
@@ -401,10 +379,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 11,
     borderRadius: RADIUS.pill,
     borderWidth: 1,
-    borderColor: THEME.dockBorder,
-    backgroundColor: 'rgba(255, 255, 255, 0.06)'
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+    backgroundColor: 'rgba(255, 255, 255, 0.05)'
   },
   syncPillText: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 12,
     fontWeight: '700',
@@ -438,12 +417,14 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.glassPanel
   },
   offsetBtnText: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 12,
     fontWeight: '600',
     fontVariant: ['tabular-nums']
   },
   offsetReadout: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 12,
     fontWeight: '700',
@@ -463,6 +444,7 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.glassPanel
   },
   refreshBtnText: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 12,
     fontWeight: '600'
@@ -470,54 +452,44 @@ const styles = StyleSheet.create({
   body: {
     flex: 1,
     position: 'relative',
-    marginTop: 4
+    marginTop: 2,
+    backgroundColor: 'transparent'
   },
   scrollContent: {
-    paddingTop: 28,
-    paddingBottom: 68,
+    paddingTop: 18,
+    paddingBottom: 44,
     paddingHorizontal: 4
   },
   lineBtn: {
-    paddingVertical: 9
+    paddingVertical: 11
   },
   lineText: {
-    fontSize: 20,
-    lineHeight: 29,
-    fontWeight: '700'
+    fontFamily: FONT_FAMILY,
+    fontSize: 21,
+    lineHeight: 30,
+    fontWeight: '600'
   },
   linePast: {
-    color: 'rgba(248, 250, 252, 0.34)'
+    color: 'rgba(255, 255, 255, 0.26)'
   },
   lineUpcoming: {
-    color: 'rgba(248, 250, 252, 0.56)'
+    color: 'rgba(255, 255, 255, 0.44)'
   },
   lineActive: {
-    fontSize: 23,
-    lineHeight: 32,
-    fontWeight: '800',
+    fontFamily: FONT_FAMILY,
+    fontSize: 24,
+    lineHeight: 33,
+    fontWeight: '700',
     color: '#FFFFFF',
     textShadowOffset: { width: 0, height: 0 },
-    textShadowRadius: 12
+    textShadowRadius: 10
   },
   plainLyrics: {
-    color: 'rgba(248, 250, 252, 0.88)',
+    fontFamily: FONT_FAMILY,
+    color: 'rgba(255, 255, 255, 0.88)',
     fontSize: 18,
     lineHeight: 28,
     fontWeight: '500'
-  },
-  topFade: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 26
-  },
-  bottomFade: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 44
   },
   resyncPill: {
     position: 'absolute',
@@ -532,6 +504,7 @@ const styles = StyleSheet.create({
     borderWidth: 1
   },
   resyncText: {
+    fontFamily: FONT_FAMILY,
     fontSize: 12,
     fontWeight: '700'
   },
@@ -543,6 +516,7 @@ const styles = StyleSheet.create({
     gap: 12
   },
   hint: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 14.5,
     textAlign: 'center'
@@ -554,6 +528,7 @@ const styles = StyleSheet.create({
     marginTop: 4
   },
   retryBtnText: {
+    fontFamily: FONT_FAMILY,
     fontSize: 13.5,
     fontWeight: '700'
   }

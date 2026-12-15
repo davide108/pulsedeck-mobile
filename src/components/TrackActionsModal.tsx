@@ -2,21 +2,33 @@ import { Ionicons } from '@expo/vector-icons'
 import { LinearGradient } from 'expo-linear-gradient'
 import { useEffect, useState } from 'react'
 import {
+  Alert,
+  Image,
   Modal,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
   View
 } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { parseArtistList } from '../shared/artists'
+import { triggerLightHaptic, triggerSelectionHaptic } from '../shared/haptics'
 import { useLibraryStore } from '../store/useLibraryStore'
 import { usePlayerStore } from '../store/usePlayerStore'
-import { THEME } from '../theme/colors'
+import { FONT_FAMILY, RADIUS, THEME } from '../theme/colors'
+import { ArtworkMosaic } from './ArtworkMosaic'
 import { ArtworkThumb } from './ArtworkThumb'
 
+/**
+ * Unified track actions menu (`•••`) featuring quick queue/like controls,
+ * Song Details, instant playlist saving, lyrics jump, artist/album navigation,
+ * sharing, and library removal.
+ */
 export function TrackActionsModal() {
+  const insets = useSafeAreaInsets()
   const track = useLibraryStore((s) => s.actionTrack)
   const playlists = useLibraryStore((s) => s.playlists)
   const setActionTrack = useLibraryStore((s) => s.setActionTrack)
@@ -31,20 +43,26 @@ export function TrackActionsModal() {
   const selectAlbum = useLibraryStore((s) => s.selectAlbum)
 
   const palette = usePlayerStore((s) => s.resolvedPalette)
+  const activeTrackId = usePlayerStore((s) => s.activeTrack?.id ?? null)
+  const playTrack = usePlayerStore((s) => s.playTrack)
+  const playNextInQueue = usePlayerStore((s) => s.playNextInQueue)
   const addToQueue = usePlayerStore((s) => s.addToQueue)
   const setNowPlayingOpen = usePlayerStore((s) => s.setNowPlayingOpen)
 
   const [newPlaylistName, setNewPlaylistName] = useState('')
   const [feedback, setFeedback] = useState<string | null>(null)
+  const [addedPlaylistIds, setAddedPlaylistIds] = useState<Set<number>>(() => new Set())
 
   useEffect(() => {
     setFeedback(null)
     setNewPlaylistName('')
+    setAddedPlaylistIds(new Set())
   }, [track?.id])
 
   const close = () => {
     setFeedback(null)
     setNewPlaylistName('')
+    setAddedPlaylistIds(new Set())
     setActionTrack(null)
   }
 
@@ -54,10 +72,35 @@ export function TrackActionsModal() {
     if (!track) return
     const trimmed = newPlaylistName.trim()
     if (!trimmed) return
+    triggerLightHaptic()
     const created = await createPlaylist(trimmed)
     await addTrackToPlaylist(created.id, track.id)
     setNewPlaylistName('')
-    setFeedback(`Added to "${created.name}"`)
+    setAddedPlaylistIds((prev) => {
+      const next = new Set(prev)
+      next.add(created.id)
+      return next
+    })
+    setFeedback(`Saved to "${created.name}"`)
+  }
+
+  const confirmRemoveFromLibrary = () => {
+    if (!track) return
+    Alert.alert(
+      'Remove from Library',
+      `Remove "${track.title}" from PulseDeck? Your audio file on storage stays untouched.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: () => {
+            void removeTrackFromLibrary(track.id)
+            close()
+          }
+        }
+      ]
+    )
   }
 
   return (
@@ -74,19 +117,26 @@ export function TrackActionsModal() {
             styles.sheet,
             {
               borderColor: palette.border,
-              borderTopColor: THEME.glassHighlight
+              borderTopColor: THEME.dockHighlight
             }
           ]}
           onPress={(e) => e.stopPropagation()}
         >
           {track && (
             <>
+              {track.artworkUri ? (
+                <Image
+                  source={{ uri: track.artworkUri }}
+                  blurRadius={44}
+                  resizeMode="cover"
+                  style={styles.headerBlurArt}
+                />
+              ) : null}
               <LinearGradient
-                colors={[palette.softBg, 'rgba(23, 26, 38, 0)']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 0.9, y: 0.7 }}
+                colors={[palette.ambientTop, 'rgba(11, 13, 20, 0.85)', '#0B0D14']}
+                locations={[0, 0.45, 1]}
                 pointerEvents="none"
-                style={styles.sheetGlow}
+                style={styles.headerFade}
               />
 
               <View style={styles.grabberWrap}>
@@ -116,7 +166,7 @@ export function TrackActionsModal() {
                   accessibilityLabel="Close track actions"
                   style={({ pressed }) => [styles.closeBtn, pressed && styles.pressed]}
                 >
-                  <Ionicons name="close" size={19} color={THEME.textMuted} />
+                  <Ionicons name="close" size={19} color={THEME.text} />
                 </Pressable>
               </View>
 
@@ -132,92 +182,120 @@ export function TrackActionsModal() {
                 </View>
               )}
 
-              <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}>
-                {/* Add to Queue */}
-                <Pressable
-                  onPress={() => {
-                    addToQueue(track)
-                    setFeedback('Added to Up Next queue')
-                  }}
-                  style={({ pressed }) => [styles.actionRow, pressed && styles.pressed]}
-                >
-                  <Ionicons name="add-circle-outline" size={20} color={palette.glow} />
-                  <Text style={styles.actionLabel}>Add to Queue</Text>
-                </Pressable>
+              <ScrollView
+                style={styles.scroll}
+                contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
+                showsVerticalScrollIndicator={false}
+              >
+                {/* Quick-Action Bento Row */}
+                <View style={styles.bentoRow}>
+                  <Pressable
+                    onPress={() => {
+                      triggerLightHaptic()
+                      playNextInQueue(track)
+                      setFeedback('Playing next in queue')
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Play ${track.title} next`}
+                    style={({ pressed }) => [styles.bentoBtn, pressed && styles.pressed]}
+                  >
+                    <Ionicons name="play-forward-outline" size={20} color={palette.glow} />
+                    <Text style={styles.bentoLabel}>Play Next</Text>
+                  </Pressable>
 
-                {/* Like / Unlike */}
-                <Pressable
-                  onPress={() => {
-                    void toggleTrackLike(track.id)
-                  }}
-                  style={({ pressed }) => [styles.actionRow, pressed && styles.pressed]}
-                >
-                  <Ionicons
-                    name={track.isLiked ? 'heart' : 'heart-outline'}
-                    size={20}
-                    color={track.isLiked ? THEME.rose : THEME.text}
-                  />
-                  <Text style={styles.actionLabel}>
-                    {track.isLiked ? 'Remove from Liked Songs' : 'Save to Liked Songs'}
-                  </Text>
-                </Pressable>
+                  <Pressable
+                    onPress={() => {
+                      triggerLightHaptic()
+                      addToQueue(track)
+                      setFeedback('Added to Up Next queue')
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Add ${track.title} to queue`}
+                    style={({ pressed }) => [styles.bentoBtn, pressed && styles.pressed]}
+                  >
+                    <Ionicons name="add-circle-outline" size={20} color={palette.glow} />
+                    <Text style={styles.bentoLabel}>Add Queue</Text>
+                  </Pressable>
 
-                {/* Song Details */}
+                  <Pressable
+                    onPress={() => {
+                      triggerLightHaptic()
+                      void toggleTrackLike(track.id)
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      track.isLiked ? 'Remove from Liked Songs' : 'Save to Liked Songs'
+                    }
+                    accessibilityState={{ selected: track.isLiked }}
+                    style={({ pressed }) => [
+                      styles.bentoBtn,
+                      track.isLiked && {
+                        backgroundColor: THEME.roseSoft,
+                        borderColor: THEME.roseBorder
+                      },
+                      pressed && styles.pressed
+                    ]}
+                  >
+                    <Ionicons
+                      name={track.isLiked ? 'heart' : 'heart-outline'}
+                      size={20}
+                      color={track.isLiked ? THEME.rose : THEME.text}
+                    />
+                    <Text
+                      style={[
+                        styles.bentoLabel,
+                        track.isLiked && { color: THEME.rose }
+                      ]}
+                    >
+                      {track.isLiked ? 'Liked' : 'Like'}
+                    </Text>
+                  </Pressable>
+                </View>
+
+                {/* Song Details & Metadata */}
                 <Pressable
                   onPress={() => {
                     const target = track
+                    triggerLightHaptic()
                     close()
-                    void openTrackDetails(target)
+                    setTimeout(() => {
+                      void openTrackDetails(target)
+                    }, 80)
                   }}
-                  style={({ pressed }) => [styles.actionRow, pressed && styles.pressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Song details and metadata"
+                  style={({ pressed }) => [
+                    styles.detailsHighlightRow,
+                    {
+                      backgroundColor: palette.softBg,
+                      borderColor: palette.border
+                    },
+                    pressed && styles.pressed
+                  ]}
                 >
-                  <Ionicons
-                    name="information-circle-outline"
-                    size={20}
-                    color={palette.glow}
-                  />
-                  <Text style={styles.actionLabel}>Song Details</Text>
-                </Pressable>
-
-                {/* Jump to Artist(s) */}
-                {artists.map((artistName) => (
-                  <Pressable
-                    key={artistName}
-                    onPress={() => {
-                      close()
-                      setNowPlayingOpen(false)
-                      setActiveTab('browse')
-                      setBrowseSubTab('artists')
-                      selectArtist(artistName)
-                    }}
-                    style={({ pressed }) => [styles.actionRow, pressed && styles.pressed]}
+                  <View
+                    style={[
+                      styles.detailsIconPill,
+                      { backgroundColor: palette.primary }
+                    ]}
                   >
-                    <Ionicons name="person-outline" size={20} color={THEME.text} />
-                    <Text numberOfLines={1} style={styles.actionLabel}>
-                      View Artist: {artistName}
+                    <Ionicons
+                      name="information-circle-outline"
+                      size={18}
+                      color={palette.onPrimary}
+                    />
+                  </View>
+                  <View style={styles.detailsRowText}>
+                    <Text style={styles.detailsRowTitle}>Song Details & Metadata</Text>
+                    <Text style={styles.detailsRowSub}>
+                      Tags, audio specs, file size & path
                     </Text>
-                  </Pressable>
-                ))}
-
-                {/* Jump to Album */}
-                <Pressable
-                  onPress={() => {
-                    close()
-                    setNowPlayingOpen(false)
-                    setActiveTab('browse')
-                    setBrowseSubTab('albums')
-                    selectAlbum(track.album)
-                  }}
-                  style={({ pressed }) => [styles.actionRow, pressed && styles.pressed]}
-                >
-                  <Ionicons name="disc-outline" size={20} color={THEME.text} />
-                  <Text numberOfLines={1} style={styles.actionLabel}>
-                    View Album: {track.album}
-                  </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color={palette.glow} />
                 </Pressable>
 
-                {/* Add to Playlists */}
-                <Text style={styles.sectionHeader}>ADD TO PLAYLIST</Text>
+                {/* Save to Playlist */}
+                <Text style={styles.sectionHeader}>SAVE TO PLAYLIST</Text>
                 <View style={styles.createRow}>
                   <TextInput
                     value={newPlaylistName}
@@ -229,46 +307,169 @@ export function TrackActionsModal() {
                   />
                   <Pressable
                     onPress={() => void handleCreateAndAdd()}
+                    accessibilityRole="button"
+                    accessibilityLabel="Create playlist and add song"
                     style={({ pressed }) => [
                       styles.createBtn,
                       { backgroundColor: palette.primary },
                       pressed && styles.pressed
                     ]}
                   >
-                    <Text style={styles.createBtnText}>Create</Text>
+                    <Text style={[styles.createBtnText, { color: palette.onPrimary }]}>
+                      Create
+                    </Text>
                   </Pressable>
                 </View>
 
-                {playlists.map((pl) => (
+                {playlists.length > 0 && (
+                  <View style={styles.tonalGroup}>
+                    {playlists.map((pl, idx) => {
+                      const saved = addedPlaylistIds.has(pl.id)
+                      return (
+                        <Pressable
+                          key={pl.id}
+                          onPress={() => {
+                            triggerSelectionHaptic()
+                            void addTrackToPlaylist(pl.id, track.id).then(() => {
+                              setAddedPlaylistIds((prev) => {
+                                const next = new Set(prev)
+                                next.add(pl.id)
+                                return next
+                              })
+                              setFeedback(`Saved to "${pl.name}"`)
+                            })
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Save to playlist ${pl.name}`}
+                          style={({ pressed }) => [
+                            styles.playlistRow,
+                            idx === playlists.length - 1 && styles.rowLast,
+                            pressed && styles.pressed
+                          ]}
+                        >
+                          <ArtworkMosaic
+                            artworkUris={pl.artworkUris ?? []}
+                            seed={pl.name}
+                            size={34}
+                            radius={8}
+                          />
+                          <View style={styles.playlistRowMeta}>
+                            <Text numberOfLines={1} style={styles.actionLabel}>
+                              {pl.name}
+                            </Text>
+                            <Text style={styles.playlistCountText}>
+                              {pl.trackCount} track{pl.trackCount === 1 ? '' : 's'}
+                            </Text>
+                          </View>
+                          <Ionicons
+                            name={saved ? 'checkmark-circle' : 'add'}
+                            size={20}
+                            color={saved ? palette.glow : THEME.textMuted}
+                          />
+                        </Pressable>
+                      )
+                    })}
+                  </View>
+                )}
+
+                {/* Navigation & More Actions */}
+                <Text style={styles.sectionHeader}>EXPLORE & MORE</Text>
+                <View style={styles.tonalGroup}>
                   <Pressable
-                    key={pl.id}
                     onPress={() => {
-                      void addTrackToPlaylist(pl.id, track.id).then(() => {
-                        setFeedback(`Added to "${pl.name}"`)
-                      })
+                      const target = track
+                      triggerLightHaptic()
+                      close()
+                      if (activeTrackId !== target.id) {
+                        void playTrack(target)
+                      }
+                      setNowPlayingOpen(true, 'lyrics')
                     }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`View lyrics for ${track.title}`}
                     style={({ pressed }) => [styles.actionRow, pressed && styles.pressed]}
                   >
-                    <Ionicons name="list-outline" size={20} color={palette.glow} />
-                    <Text numberOfLines={1} style={styles.actionLabel}>
-                      {pl.name} ({pl.trackCount})
-                    </Text>
+                    <Ionicons
+                      name="chatbubble-ellipses-outline"
+                      size={19}
+                      color={palette.glow}
+                    />
+                    <Text style={styles.actionLabel}>View Lyrics</Text>
+                    <Ionicons name="chevron-forward" size={16} color={THEME.textDim} />
                   </Pressable>
-                ))}
 
-                {/* Remove from Library */}
+                  {artists.map((artistName) => (
+                    <Pressable
+                      key={artistName}
+                      onPress={() => {
+                        triggerLightHaptic()
+                        close()
+                        setNowPlayingOpen(false)
+                        setActiveTab('browse')
+                        setBrowseSubTab('artists')
+                        selectArtist(artistName)
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`View artist ${artistName}`}
+                      style={({ pressed }) => [styles.actionRow, pressed && styles.pressed]}
+                    >
+                      <Ionicons name="person-outline" size={19} color={THEME.text} />
+                      <Text numberOfLines={1} style={styles.actionLabel}>
+                        View Artist: {artistName}
+                      </Text>
+                      <Ionicons name="chevron-forward" size={16} color={THEME.textDim} />
+                    </Pressable>
+                  ))}
+
+                  <Pressable
+                    onPress={() => {
+                      triggerLightHaptic()
+                      close()
+                      setNowPlayingOpen(false)
+                      setActiveTab('browse')
+                      setBrowseSubTab('albums')
+                      selectAlbum(track.album)
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`View album ${track.album}`}
+                    style={({ pressed }) => [styles.actionRow, pressed && styles.pressed]}
+                  >
+                    <Ionicons name="disc-outline" size={19} color={THEME.text} />
+                    <Text numberOfLines={1} style={styles.actionLabel}>
+                      View Album: {track.album}
+                    </Text>
+                    <Ionicons name="chevron-forward" size={16} color={THEME.textDim} />
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() => {
+                      triggerLightHaptic()
+                      void Share.share({
+                        message: `${track.title} — ${track.artist} (${track.album})`,
+                        title: track.title
+                      })
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Share ${track.title}`}
+                    style={({ pressed }) => [
+                      styles.actionRow,
+                      styles.rowLast,
+                      pressed && styles.pressed
+                    ]}
+                  >
+                    <Ionicons name="share-social-outline" size={19} color={THEME.text} />
+                    <Text style={styles.actionLabel}>Share Track Info</Text>
+                  </Pressable>
+                </View>
+
+                {/* Danger Action */}
                 <Pressable
-                  onPress={() => {
-                    void removeTrackFromLibrary(track.id)
-                    close()
-                  }}
-                  style={({ pressed }) => [
-                    styles.actionRow,
-                    styles.dangerRow,
-                    pressed && styles.pressed
-                  ]}
+                  onPress={confirmRemoveFromLibrary}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove ${track.title} from library`}
+                  style={({ pressed }) => [styles.dangerCardRow, pressed && styles.pressed]}
                 >
-                  <Ionicons name="trash-outline" size={20} color={THEME.danger} />
+                  <Ionicons name="trash-outline" size={19} color={THEME.danger} />
                   <Text style={[styles.actionLabel, { color: THEME.danger }]}>
                     Remove from PulseDeck Library
                   </Text>
@@ -285,24 +486,32 @@ export function TrackActionsModal() {
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(4, 5, 10, 0.72)',
+    backgroundColor: 'rgba(4, 5, 10, 0.78)',
     justifyContent: 'flex-end'
   },
   sheet: {
-    backgroundColor: THEME.glassElevated,
-    borderTopLeftRadius: 26,
-    borderTopRightRadius: 26,
+    backgroundColor: '#0B0D14',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
     borderWidth: 1,
-    maxHeight: '80%',
-    paddingBottom: 22,
-    overflow: 'hidden'
+    maxHeight: '86%',
+    overflow: 'hidden',
+    position: 'relative'
   },
-  sheetGlow: {
+  headerBlurArt: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
-    height: 150
+    height: 190,
+    opacity: 0.22
+  },
+  headerFade: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 200
   },
   grabberWrap: {
     alignItems: 'center',
@@ -312,39 +521,41 @@ const styles = StyleSheet.create({
     width: 38,
     height: 4,
     borderRadius: 2,
-    backgroundColor: 'rgba(255, 255, 255, 0.22)'
+    backgroundColor: 'rgba(255, 255, 255, 0.24)'
   },
   summary: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
     paddingTop: 10,
     paddingBottom: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: THEME.border
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: THEME.divider
   },
   summaryText: {
     flex: 1,
     minWidth: 0
   },
   title: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
-    fontSize: 15,
+    fontSize: 15.5,
     fontWeight: '700'
   },
   subtitle: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 12.5,
     marginTop: 2
   },
   closeBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: THEME.glassPanel,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.07)',
     borderWidth: 1,
-    borderColor: THEME.border,
+    borderColor: THEME.dockBorder,
     alignItems: 'center',
     justifyContent: 'center'
   },
@@ -355,7 +566,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
-    marginHorizontal: 16,
+    marginHorizontal: 18,
     marginTop: 10,
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -363,32 +574,77 @@ const styles = StyleSheet.create({
     borderWidth: 1
   },
   feedback: {
+    fontFamily: FONT_FAMILY,
     fontSize: 12.5,
     fontWeight: '600'
   },
   scroll: {
-    paddingHorizontal: 16
+    paddingHorizontal: 18
   },
-  actionRow: {
+  bentoRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 12
+  },
+  bentoBtn: {
+    flex: 1,
+    paddingVertical: 11,
+    paddingHorizontal: 6,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: THEME.dockBorder,
+    borderTopColor: THEME.glassHighlight,
+    backgroundColor: THEME.surfaceHigh,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5
+  },
+  bentoLabel: {
+    fontFamily: FONT_FAMILY,
+    color: THEME.text,
+    fontSize: 11.5,
+    fontWeight: '700'
+  },
+  detailsHighlightRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingVertical: 13,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.06)'
+    marginTop: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    borderRadius: RADIUS.md,
+    borderWidth: 1
   },
-  actionLabel: {
+  detailsIconPill: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  detailsRowText: {
     flex: 1,
+    minWidth: 0
+  },
+  detailsRowTitle: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 14,
-    fontWeight: '500'
+    fontWeight: '700'
+  },
+  detailsRowSub: {
+    fontFamily: FONT_FAMILY,
+    color: THEME.textMuted,
+    fontSize: 11.5,
+    marginTop: 1
   },
   sectionHeader: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textDim,
     fontSize: 11,
     fontWeight: '700',
-    letterSpacing: 0.9,
-    marginTop: 14,
+    letterSpacing: 1.0,
+    marginTop: 16,
     marginBottom: 8
   },
   createRow: {
@@ -398,28 +654,83 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    borderRadius: 12,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: THEME.border,
     borderTopColor: THEME.glassHighlight,
-    backgroundColor: THEME.glassPanel,
+    backgroundColor: THEME.surfaceLow,
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     paddingHorizontal: 12,
-    paddingVertical: 9,
+    paddingVertical: 10,
     fontSize: 13.5
   },
   createBtn: {
-    borderRadius: 12,
+    borderRadius: RADIUS.md,
     paddingHorizontal: 16,
     justifyContent: 'center'
   },
   createBtnText: {
+    fontFamily: FONT_FAMILY,
     color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '700'
   },
-  dangerRow: {
-    borderBottomWidth: 0,
-    marginTop: 6
+  tonalGroup: {
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: THEME.dockBorder,
+    borderTopColor: THEME.glassHighlight,
+    backgroundColor: THEME.surfaceLow,
+    paddingHorizontal: 12
+  },
+  playlistRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: THEME.divider
+  },
+  playlistRowMeta: {
+    flex: 1,
+    minWidth: 0
+  },
+  playlistCountText: {
+    fontFamily: FONT_FAMILY,
+    color: THEME.textMuted,
+    fontSize: 11.5,
+    fontVariant: ['tabular-nums'],
+    marginTop: 1
+  },
+  actionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 13,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: THEME.divider
+  },
+  rowLast: {
+    borderBottomWidth: 0
+  },
+  actionLabel: {
+    flex: 1,
+    fontFamily: FONT_FAMILY,
+    color: THEME.text,
+    fontSize: 14,
+    fontWeight: '600'
+  },
+  dangerCardRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: THEME.dangerBorder,
+    backgroundColor: THEME.dangerSoft
   }
 })

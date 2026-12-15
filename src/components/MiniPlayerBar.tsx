@@ -4,6 +4,7 @@ import { useCallback, useEffect } from 'react'
 import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native'
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler'
 import Animated, {
+  Easing,
   Extrapolation,
   interpolate,
   useAnimatedStyle,
@@ -16,7 +17,7 @@ import { useReducedMotion } from '../hooks/useReducedMotion'
 import { triggerLightHaptic, triggerMediumHaptic } from '../shared/haptics'
 import { useLibraryStore } from '../store/useLibraryStore'
 import { usePlayerStore } from '../store/usePlayerStore'
-import { RADIUS, THEME } from '../theme/colors'
+import { FONT_FAMILY, RADIUS, THEME } from '../theme/colors'
 import { ArtworkThumb } from './ArtworkThumb'
 import { ScalePressButton } from './ScalePressButton'
 
@@ -98,10 +99,10 @@ export function MiniPlayerBar() {
       }
 
       if (dragAxis.value === 1) {
-        translateX.value = Math.max(-46, Math.min(46, e.translationX * 0.42))
+        translateX.value = Math.max(-34, Math.min(34, e.translationX * 0.3))
         translateY.value = 0
       } else {
-        translateY.value = Math.max(-18, Math.min(26, e.translationY * 0.35))
+        translateY.value = Math.max(-14, Math.min(20, e.translationY * 0.28))
         translateX.value = 0
       }
     },
@@ -128,8 +129,9 @@ export function MiniPlayerBar() {
         translateX.value = 0
         translateY.value = 0
       } else {
-        translateX.value = withSpring(0, { damping: 20, stiffness: 320 })
-        translateY.value = withSpring(0, { damping: 20, stiffness: 320 })
+        const settle = { duration: 170, easing: Easing.out(Easing.cubic) }
+        translateX.value = withTiming(0, settle)
+        translateY.value = withTiming(0, settle)
       }
     }
   })
@@ -363,11 +365,13 @@ const styles = StyleSheet.create({
     minWidth: 0
   },
   title: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 13.5,
     fontWeight: '600'
   },
   artist: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 12,
     marginTop: 1

@@ -17,7 +17,7 @@ import { useReducedMotion } from '../hooks/useReducedMotion'
 import { formatDuration } from '../shared/format'
 import { triggerLightHaptic, triggerSelectionHaptic } from '../shared/haptics'
 import type { ResolvedThemePalette } from '../shared/types'
-import { RADIUS, THEME } from '../theme/colors'
+import { FONT_FAMILY, RADIUS, THEME } from '../theme/colors'
 
 interface InteractiveScrubberProps {
   currentTime: number
@@ -385,6 +385,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center'
   },
   scrubPillText: {
+    fontFamily: FONT_FAMILY,
     fontSize: 11.5,
     fontWeight: '700',
     fontVariant: ['tabular-nums']
@@ -424,6 +425,7 @@ const styles = StyleSheet.create({
     marginBottom: 4
   },
   timeText: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 12,
     fontWeight: '600',

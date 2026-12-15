@@ -18,7 +18,7 @@ import { SettingsScreen } from './src/screens/SettingsScreen'
 import { SongsScreen } from './src/screens/SongsScreen'
 import { useLibraryStore } from './src/store/useLibraryStore'
 import { usePlayerStore } from './src/store/usePlayerStore'
-import { THEME } from './src/theme/colors'
+import { FONT_FAMILY, THEME } from './src/theme/colors'
 
 function AppShell() {
   const insets = useSafeAreaInsets()
@@ -186,6 +186,7 @@ const styles = StyleSheet.create({
   },
   bannerText: {
     flex: 1,
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 12.5,
     fontWeight: '500'

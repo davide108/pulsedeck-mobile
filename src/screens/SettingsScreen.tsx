@@ -18,7 +18,7 @@ import { APP_VERSION } from '../shared/semver'
 import { ACCENT_PRESETS, type AccentPresetId } from '../shared/types'
 import { useLibraryStore } from '../store/useLibraryStore'
 import { usePlayerStore } from '../store/usePlayerStore'
-import { RADIUS, THEME, TYPE } from '../theme/colors'
+import { FONT_FAMILY, RADIUS, THEME, TYPE } from '../theme/colors'
 
 const PRESET_LIST = Object.values(ACCENT_PRESETS)
 
@@ -442,6 +442,7 @@ const styles = StyleSheet.create({
     ...TYPE.display
   },
   screenSub: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 12.5,
     marginTop: -10,
@@ -475,6 +476,7 @@ const styles = StyleSheet.create({
     ...TYPE.title
   },
   cardDesc: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 13,
     lineHeight: 19
@@ -509,11 +511,13 @@ const styles = StyleSheet.create({
     minWidth: 0
   },
   folderName: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 13.5,
     fontWeight: '600'
   },
   folderSub: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 11.5,
     marginTop: 1
@@ -525,6 +529,7 @@ const styles = StyleSheet.create({
     gap: 8
   },
   versionPill: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 12,
     fontWeight: '700',
@@ -546,6 +551,7 @@ const styles = StyleSheet.create({
     borderWidth: 1
   },
   dynamicBadgeText: {
+    fontFamily: FONT_FAMILY,
     fontSize: 11,
     fontWeight: '700'
   },
@@ -557,6 +563,7 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.glassPanel
   },
   updateStatusText: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 12.5,
     lineHeight: 18
@@ -565,6 +572,7 @@ const styles = StyleSheet.create({
     paddingTop: 4
   },
   tokenToggleText: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textDim,
     fontSize: 12,
     textDecorationLine: 'underline'
@@ -580,6 +588,7 @@ const styles = StyleSheet.create({
     borderColor: THEME.border,
     borderTopColor: THEME.glassHighlight,
     backgroundColor: THEME.glassPanel,
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -591,6 +600,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center'
   },
   tokenSaveText: {
+    fontFamily: FONT_FAMILY,
     color: '#FFFFFF',
     fontSize: 12.5,
     fontWeight: '700'
@@ -605,6 +615,7 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.md
   },
   primaryBtnText: {
+    fontFamily: FONT_FAMILY,
     color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '700'
@@ -623,6 +634,7 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.glassPanel
   },
   secondaryBtnText: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 13,
     fontWeight: '600'
@@ -645,11 +657,13 @@ const styles = StyleSheet.create({
     flex: 1
   },
   switchLabel: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 13.5,
     fontWeight: '600'
   },
   switchSub: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textDim,
     fontSize: 11.5,
     marginTop: 2
@@ -677,6 +691,7 @@ const styles = StyleSheet.create({
     borderRadius: 6
   },
   swatchLabel: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 12,
     fontWeight: '600'
@@ -699,12 +714,14 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.divider
   },
   statVal: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 22,
     fontWeight: '800',
     fontVariant: ['tabular-nums']
   },
   statLbl: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 12,
     marginTop: 2

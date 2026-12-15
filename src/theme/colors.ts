@@ -46,30 +46,38 @@ export const RADIUS = {
   pill: 999
 } as const
 
+export const FONT_FAMILY = 'Space Grotesk' as const
+
 export const TYPE = {
   display: {
+    fontFamily: FONT_FAMILY,
     fontSize: 26,
     fontWeight: '800' as const,
     letterSpacing: -0.5
   },
   headline: {
+    fontFamily: FONT_FAMILY,
     fontSize: 20,
     fontWeight: '800' as const,
     letterSpacing: -0.3
   },
   title: {
+    fontFamily: FONT_FAMILY,
     fontSize: 16,
     fontWeight: '700' as const
   },
   body: {
+    fontFamily: FONT_FAMILY,
     fontSize: 14,
     fontWeight: '500' as const
   },
   label: {
+    fontFamily: FONT_FAMILY,
     fontSize: 12,
     fontWeight: '600' as const
   },
   overline: {
+    fontFamily: FONT_FAMILY,
     fontSize: 11,
     fontWeight: '700' as const,
     letterSpacing: 0.9

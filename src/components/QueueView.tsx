@@ -14,7 +14,7 @@ import { useReducedMotion } from '../hooks/useReducedMotion'
 import { formatDuration } from '../shared/format'
 import { triggerLightHaptic, triggerSelectionHaptic } from '../shared/haptics'
 import type { MobileTrack, ResolvedThemePalette } from '../shared/types'
-import { RADIUS, THEME } from '../theme/colors'
+import { FONT_FAMILY, RADIUS, THEME } from '../theme/colors'
 import { ArtworkThumb } from './ArtworkThumb'
 import { EqualizerBars } from './EqualizerBars'
 
@@ -468,6 +468,7 @@ const styles = StyleSheet.create({
     marginBottom: 10
   },
   anchorTitle: {
+    fontFamily: FONT_FAMILY,
     fontSize: 14,
     fontWeight: '700'
   },
@@ -498,6 +499,7 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.glassPanel
   },
   subChipText: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 12,
     fontWeight: '700',
@@ -512,6 +514,7 @@ const styles = StyleSheet.create({
     paddingVertical: 5
   },
   clearBtnText: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 12,
     fontWeight: '600'
@@ -554,6 +557,7 @@ const styles = StyleSheet.create({
   },
   queueIdx: {
     width: 20,
+    fontFamily: FONT_FAMILY,
     color: THEME.textDim,
     fontSize: 12,
     fontWeight: '600',
@@ -565,11 +569,13 @@ const styles = StyleSheet.create({
     minWidth: 0
   },
   queueItemTitle: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 13.5,
     fontWeight: '600'
   },
   queueItemMeta: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 12,
     marginTop: 1,
@@ -597,11 +603,13 @@ const styles = StyleSheet.create({
     gap: 6
   },
   emptyTitle: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 14.5,
     fontWeight: '600'
   },
   emptyHint: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 12.5,
     textAlign: 'center',

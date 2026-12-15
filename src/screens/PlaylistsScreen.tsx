@@ -31,7 +31,7 @@ import { buildShuffleOrder } from '../shared/playbackOrder'
 import type { MobileTrack, SortDir, TrackSortBy } from '../shared/types'
 import { useLibraryStore } from '../store/useLibraryStore'
 import { usePlayerStore } from '../store/usePlayerStore'
-import { RADIUS, THEME, TYPE } from '../theme/colors'
+import { FONT_FAMILY, RADIUS, THEME, TYPE } from '../theme/colors'
 
 type PlaylistSortBy = 'order' | TrackSortBy
 
@@ -575,6 +575,7 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.glass
   },
   importPillText: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 12.5,
     fontWeight: '600'
@@ -584,6 +585,7 @@ const styles = StyleSheet.create({
     ...TYPE.display
   },
   screenSub: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 12.5,
     marginTop: 2,
@@ -603,6 +605,7 @@ const styles = StyleSheet.create({
     borderColor: THEME.border,
     borderTopColor: THEME.glassHighlight,
     backgroundColor: THEME.glass,
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     paddingHorizontal: 14,
     paddingVertical: 10,
@@ -644,11 +647,13 @@ const styles = StyleSheet.create({
     minWidth: 0
   },
   playlistName: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 15,
     fontWeight: '600'
   },
   playlistCount: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 12,
     marginTop: 2,
@@ -671,12 +676,14 @@ const styles = StyleSheet.create({
     paddingRight: 4
   },
   backLabel: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 14,
     fontWeight: '600'
   },
   stickyTitle: {
     flex: 1,
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 15,
     fontWeight: '700',
@@ -695,6 +702,7 @@ const styles = StyleSheet.create({
     borderRadius: 999
   },
   pillBtnText: {
+    fontFamily: FONT_FAMILY,
     color: '#FFFFFF',
     fontSize: 12.5,
     fontWeight: '700'
@@ -745,12 +753,14 @@ const styles = StyleSheet.create({
     minWidth: 0
   },
   playlistTitle: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 21,
     fontWeight: '800',
     letterSpacing: -0.3
   },
   playlistSub: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 12.5,
     marginTop: 3,
@@ -772,6 +782,7 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 13.5,
     paddingVertical: 0
@@ -794,6 +805,7 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.glassPanel
   },
   sortLabel: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 12,
     fontWeight: '600'
@@ -808,11 +820,13 @@ const styles = StyleSheet.create({
     gap: 8
   },
   emptyTitle: {
+    fontFamily: FONT_FAMILY,
     color: THEME.text,
     fontSize: 17,
     fontWeight: '700'
   },
   emptyBody: {
+    fontFamily: FONT_FAMILY,
     color: THEME.textMuted,
     fontSize: 13.5,
     textAlign: 'center',
