@@ -17,6 +17,7 @@ import {
 import { fetchLyricsFromLrclib } from '../shared/lrclib'
 import {
   buildShuffleOrder,
+  moveUpcomingTrackId,
   resolveNormalNextTrack,
   resolveNormalPreviousTrack
 } from '../shared/playbackOrder'
@@ -30,7 +31,7 @@ import {
   type UpdateCheckState
 } from '../shared/types'
 
-export type NowPlayingViewMode = 'artwork' | 'lyrics'
+export type NowPlayingViewMode = 'artwork' | 'lyrics' | 'queue'
 
 export interface LyricsViewState {
   loading: boolean
@@ -54,6 +55,7 @@ interface PlayerState {
   nowPlayingView: NowPlayingViewMode
   accentPreset: AccentPresetId
   dynamicThemeEnabled: boolean
+  hapticsEnabled: boolean
   resolvedPalette: ResolvedThemePalette
   lyricsState: LyricsViewState
   playbackError: string | null
@@ -75,6 +77,7 @@ interface PlayerState {
   playFromQueueIndex: (index: number) => Promise<void>
   removeFromQueueAt: (index: number) => void
   removeFromQueue: (trackId: number) => void
+  moveUpcomingTrack: (trackId: number, direction: 'up' | 'down') => void
   clearUpcomingQueue: () => void
   syncUpdatedTrack: (track: MobileTrack) => void
   syncLibrarySnapshot: (tracks: MobileTrack[]) => void
@@ -83,6 +86,7 @@ interface PlayerState {
   adjustLyricsOffset: (deltaMs: number) => Promise<void>
   setAccentPreset: (preset: AccentPresetId) => void
   setDynamicThemeEnabled: (enabled: boolean) => void
+  setHapticsEnabled: (enabled: boolean) => void
   clearPlaybackError: () => void
   checkForUpdates: () => Promise<void>
   setAutoCheckUpdates: (enabled: boolean) => void
@@ -221,6 +225,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     nowPlayingView: 'artwork',
     accentPreset: 'indigo',
     dynamicThemeEnabled: true,
+    hapticsEnabled: true,
     resolvedPalette: presetToResolvedPalette(ACCENT_PRESETS.indigo),
     lyricsState: { ...EMPTY_LYRICS },
     playbackError: null,
@@ -236,6 +241,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
           savedRepeat,
           savedAccent,
           savedDynamicTheme,
+          savedHaptics,
           savedAutoUpdate,
           savedToken
         ] = await Promise.all([
@@ -243,6 +249,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
           getSetting<RepeatMode>('repeatMode', 'off'),
           getSetting<AccentPresetId>('accentPreset', 'indigo'),
           getSetting<boolean>('dynamicThemeEnabled', true),
+          getSetting<boolean>('hapticsEnabled', true),
           getSetting<boolean>('autoCheckUpdates', true),
           getSetting<string>('githubToken', '')
         ])
@@ -254,6 +261,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
           repeatMode: savedRepeat,
           accentPreset: safeAccent,
           dynamicThemeEnabled: savedDynamicTheme,
+          hapticsEnabled: savedHaptics,
           resolvedPalette: presetToResolvedPalette(ACCENT_PRESETS[safeAccent]),
           autoCheckUpdates: savedAutoUpdate,
           githubToken: savedToken
@@ -675,6 +683,34 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       syncNativeQueue()
     },
 
+    moveUpcomingTrack: (trackId, direction) => {
+      const state = get()
+      const activeId = state.activeTrack?.id ?? null
+
+      if (state.shuffle) {
+        const baseIds = normalizeShuffleIds(
+          state.queueTracks,
+          state.shuffleOrderIds,
+          activeId
+        )
+        const nextIds = moveUpcomingTrackId(baseIds, activeId, trackId, direction)
+        if (nextIds === baseIds) return
+        set({ shuffleOrderIds: nextIds })
+        syncNativeQueue()
+        return
+      }
+
+      const currentIds = state.queueTracks.map((t) => t.id)
+      const nextIds = moveUpcomingTrackId(currentIds, activeId, trackId, direction)
+      if (nextIds === currentIds) return
+      const byId = new Map(state.queueTracks.map((t) => [t.id, t]))
+      const nextQueue = nextIds
+        .map((id) => byId.get(id))
+        .filter((t): t is MobileTrack => t !== undefined)
+      set({ queueTracks: nextQueue })
+      syncNativeQueue()
+    },
+
     clearUpcomingQueue: () => {
       const state = get()
       const active = state.activeTrack
@@ -840,6 +876,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       set({ dynamicThemeEnabled: enabled })
       void setSetting('dynamicThemeEnabled', enabled)
       refreshResolvedPalette()
+    },
+
+    setHapticsEnabled: (enabled) => {
+      set({ hapticsEnabled: enabled })
+      void setSetting('hapticsEnabled', enabled)
     },
 
     clearPlaybackError: () => set({ playbackError: null }),

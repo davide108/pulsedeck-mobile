@@ -108,6 +108,21 @@ function hueDistanceDeg(h1: number, h2: number): number {
   return Math.min(diff, 360 - diff)
 }
 
+function relativeLuminance(r: number, g: number, b: number): number {
+  const linear = (c: number): number => {
+    const s = clamp(c, 0, 255) / 255
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4)
+  }
+  return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+}
+
+function pickContrastingForeground(r: number, g: number, b: number): '#090A0F' | '#FFFFFF' {
+  const lum = relativeLuminance(r, g, b)
+  const whiteContrast = 1.05 / (lum + 0.05)
+  const darkContrast = (lum + 0.05) / (0.0052 + 0.05)
+  return darkContrast > whiteContrast ? '#090A0F' : '#FFFFFF'
+}
+
 /**
  * Converts a static AccentPalette preset into a ResolvedThemePalette with ambient gradients.
  */
@@ -116,6 +131,7 @@ export function presetToResolvedPalette(preset: AccentPalette): ResolvedThemePal
   const glowRgb = parseHexRgb(preset.glow) ?? primaryRgb
   return {
     primary: preset.primary,
+    onPrimary: pickContrastingForeground(primaryRgb[0], primaryRgb[1], primaryRgb[2]),
     glow: preset.glow,
     softBg: preset.softBg,
     border: preset.border,
@@ -247,29 +263,39 @@ export function extractThemePaletteFromPixels(
 
   candidates.sort((a, b) => b.score - a.score)
   const primary = candidates[0]
-  const [accentR, accentG, accentB] = ensureDarkModeReadable(primary.r, primary.g, primary.b, 0.54, 0.72)
+  const [accentR, accentG, accentB] = ensureDarkModeReadable(primary.r, primary.g, primary.b, 0.5, 0.64)
+  const onPrimary = pickContrastingForeground(accentR, accentG, accentB)
 
-  // Pick a secondary color with distinct hue for vibrant glow, or shift primary hue
-  let glowRgb: [number, number, number] | null = null
+  // Keep foreground accents (glow) in the same hue family as primary so controls never clash
+  const [primaryH, primaryS, primaryL] = rgbToHsl(accentR, accentG, accentB)
+  const glowRgb = hslToRgb(
+    primaryH,
+    clamp(primaryS, 0.58, 0.9),
+    clamp(Math.max(primaryL + 0.16, 0.72), 0.72, 0.82)
+  )
+
+  // Reserve a distinct secondary artwork hue strictly for the ambient bottom backdrop layer
+  let ambientBottomRgb: [number, number, number] | null = null
   for (let i = 1; i < candidates.length; i++) {
     const cand = candidates[i]
     if (hueDistanceDeg(primary.h, cand.h) >= 28 && cand.score >= primary.score * 0.25) {
-      glowRgb = ensureDarkModeReadable(cand.r, cand.g, cand.b, 0.56, 0.72)
+      ambientBottomRgb = ensureDarkModeReadable(cand.r, cand.g, cand.b, 0.52, 0.68)
       break
     }
   }
 
-  if (!glowRgb) {
-    glowRgb = hslToRgb(primary.h + 0.08, clamp(primary.s, 0.58, 0.94), 0.66)
+  if (!ambientBottomRgb) {
+    ambientBottomRgb = hslToRgb(primaryH + 0.08, clamp(primaryS, 0.54, 0.88), 0.56)
   }
 
   return {
     primary: rgbToHex(accentR, accentG, accentB),
+    onPrimary,
     glow: rgbToHex(glowRgb[0], glowRgb[1], glowRgb[2]),
     softBg: rgbaString(accentR, accentG, accentB, 0.18),
     border: rgbaString(accentR, accentG, accentB, 0.44),
     ambientTop: rgbaString(accentR, accentG, accentB, 0.3),
-    ambientBottom: rgbaString(glowRgb[0], glowRgb[1], glowRgb[2], 0.18),
+    ambientBottom: rgbaString(ambientBottomRgb[0], ambientBottomRgb[1], ambientBottomRgb[2], 0.16),
     isDynamic: true
   }
 }

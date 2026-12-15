@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { deriveTrackMetadataFromFilename, formatDuration } from '../src/shared/format'
+import {
+  deriveTrackMetadataFromFilename,
+  formatCollectionDuration,
+  formatDuration
+} from '../src/shared/format'
 import {
   cleanQueryText,
   findActiveLyricIndex,
@@ -64,6 +68,12 @@ describe('mobile formatting & filename metadata derivation', () => {
     expect(formatDuration(0)).toBe('0:00')
     expect(formatDuration(65)).toBe('1:05')
     expect(formatDuration(3661)).toBe('1:01:01')
+
+    expect(formatCollectionDuration(0)).toBe('')
+    expect(formatCollectionDuration(45)).toBe('1 min')
+    expect(formatCollectionDuration(900)).toBe('15 min')
+    expect(formatCollectionDuration(3600)).toBe('1h')
+    expect(formatCollectionDuration(5100)).toBe('1h 25m')
   })
 
   it('derives artist and title from "Artist - Title" filenames when tags are missing', () => {

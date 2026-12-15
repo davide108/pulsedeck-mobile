@@ -19,6 +19,27 @@ function hexToRelativeLuminanceHsl(hex: string): number {
   return (max + min) / 2
 }
 
+function hexToHueDeg(hex: string): number {
+  const clean = hex.replace(/^#/, '')
+  const r = Number.parseInt(clean.slice(0, 2), 16) / 255
+  const g = Number.parseInt(clean.slice(2, 4), 16) / 255
+  const b = Number.parseInt(clean.slice(4, 6), 16) / 255
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  const d = max - min
+  if (d === 0) return 0
+  let h = 0
+  if (max === r) h = (g - b) / d + (g < b ? 6 : 0)
+  else if (max === g) h = (b - r) / d + 2
+  else h = (r - g) / d + 4
+  return (h / 6) * 360
+}
+
+function hueDistanceDeg(h1: number, h2: number): number {
+  const diff = Math.abs(h1 - h2)
+  return Math.min(diff, 360 - diff)
+}
+
 function makeSolidRgba(
   width: number,
   height: number,
@@ -43,14 +64,18 @@ describe('artworkPalette extraction & theme conversion', () => {
     const resolved = presetToResolvedPalette(ACCENT_PRESETS.indigo)
     expect(resolved.isDynamic).toBe(false)
     expect(resolved.primary).toBe(ACCENT_PRESETS.indigo.primary)
+    expect(resolved.onPrimary).toBe('#FFFFFF')
     expect(resolved.glow).toBe(ACCENT_PRESETS.indigo.glow)
     expect(resolved.softBg).toBe(ACCENT_PRESETS.indigo.softBg)
     expect(resolved.border).toBe(ACCENT_PRESETS.indigo.border)
     expect(resolved.ambientTop).toMatch(/^rgba\(\d+, \d+, \d+, 0\.\d+\)$/)
     expect(resolved.ambientBottom).toMatch(/^rgba\(\d+, \d+, \d+, 0\.\d+\)$/)
+
+    const resolvedAmber = presetToResolvedPalette(ACCENT_PRESETS.amber)
+    expect(resolvedAmber.onPrimary).toBe('#090A0F')
   })
 
-  it('extracts dark-mode readable primary and distinct glow colors from raw RGBA pixels', () => {
+  it('extracts harmonized same-hue glow while keeping distinct ambient backdrop from dual-hue pixels', () => {
     const rgba = makeSolidRgba(32, 32, (x) =>
       x < 22 ? [210, 48, 92, 255] : [45, 175, 220, 255]
     )
@@ -60,13 +85,30 @@ describe('artworkPalette extraction & theme conversion', () => {
     expect(palette.primary).toMatch(/^#[0-9A-F]{6}$/)
     expect(palette.glow).toMatch(/^#[0-9A-F]{6}$/)
     expect(palette.primary).not.toBe(palette.glow)
+    expect(['#090A0F', '#FFFFFF']).toContain(palette.onPrimary)
+
+    const hueDist = hueDistanceDeg(hexToHueDeg(palette.primary), hexToHueDeg(palette.glow))
+    expect(hueDist).toBeLessThanOrEqual(12)
 
     const primaryL = hexToRelativeLuminanceHsl(palette.primary)
     const glowL = hexToRelativeLuminanceHsl(palette.glow)
-    expect(primaryL).toBeGreaterThanOrEqual(0.53)
-    expect(primaryL).toBeLessThanOrEqual(0.73)
-    expect(glowL).toBeGreaterThanOrEqual(0.53)
-    expect(glowL).toBeLessThanOrEqual(0.75)
+    expect(primaryL).toBeGreaterThanOrEqual(0.49)
+    expect(primaryL).toBeLessThanOrEqual(0.66)
+    expect(glowL).toBeGreaterThanOrEqual(0.7)
+    expect(glowL).toBeLessThanOrEqual(0.84)
+
+    expect(palette.ambientBottom).toMatch(/^rgba\(\d+, \d+, \d+, 0\.\d+\)$/)
+    expect(palette.ambientBottom).not.toBe(palette.ambientTop)
+  })
+
+  it('picks high-contrast onPrimary foreground for bright yellow vs deep indigo covers', () => {
+    const brightYellow = makeSolidRgba(16, 16, () => [245, 210, 50, 255])
+    const yellowPalette = extractThemePaletteFromPixels(brightYellow, ACCENT_PRESETS.indigo, 16, 16)
+    expect(yellowPalette.onPrimary).toBe('#090A0F')
+
+    const deepIndigo = makeSolidRgba(16, 16, () => [65, 70, 220, 255])
+    const indigoPalette = extractThemePaletteFromPixels(deepIndigo, ACCENT_PRESETS.amber, 16, 16)
+    expect(indigoPalette.onPrimary).toBe('#FFFFFF')
   })
 
   it('falls back to preset when pixels are empty, transparent, or grayscale', () => {

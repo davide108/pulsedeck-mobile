@@ -1,12 +1,15 @@
 import { Ionicons } from '@expo/vector-icons'
 import { LinearGradient } from 'expo-linear-gradient'
-import { useMemo } from 'react'
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
+import { useMemo, useState } from 'react'
+import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { TrackRow } from '../components/TrackRow'
+import { useBottomChromeInset } from '../hooks/useBottomChromeInset'
+import { formatCollectionDuration } from '../shared/format'
+import { triggerLightHaptic } from '../shared/haptics'
 import { buildShuffleOrder } from '../shared/playbackOrder'
 import { useLibraryStore } from '../store/useLibraryStore'
 import { usePlayerStore } from '../store/usePlayerStore'
-import { THEME } from '../theme/colors'
+import { RADIUS, THEME } from '../theme/colors'
 
 export function LikedScreen() {
   const tracks = useLibraryStore((s) => s.tracks)
@@ -18,6 +21,9 @@ export function LikedScreen() {
   const accentPreset = usePlayerStore((s) => s.accentPreset)
   const palette = usePlayerStore((s) => s.resolvedPalette)
   const playTrack = usePlayerStore((s) => s.playTrack)
+  const bottomInset = useBottomChromeInset()
+
+  const [likedSearch, setLikedSearch] = useState('')
 
   const likedTracks = useMemo(() => {
     return tracks
@@ -25,22 +31,41 @@ export function LikedScreen() {
       .sort((a, b) => (b.likedAt ?? 0) - (a.likedAt ?? 0) || b.id - a.id)
   }, [tracks])
 
+  const totalDurationSec = useMemo(
+    () => likedTracks.reduce((sum, t) => sum + (t.duration || 0), 0),
+    [likedTracks]
+  )
+  const durationText = formatCollectionDuration(totalDurationSec)
+
+  const visibleTracks = useMemo(() => {
+    const q = likedSearch.trim().toLowerCase()
+    if (!q) return likedTracks
+    return likedTracks.filter(
+      (t) =>
+        t.title.toLowerCase().includes(q) ||
+        t.artist.toLowerCase().includes(q) ||
+        t.album.toLowerCase().includes(q)
+    )
+  }, [likedSearch, likedTracks])
+
   const handlePlayAll = () => {
-    if (likedTracks.length === 0) return
+    if (visibleTracks.length === 0) return
+    triggerLightHaptic()
     if (usePlayerStore.getState().shuffle) {
       usePlayerStore.getState().toggleShuffle()
     }
-    void playTrack(likedTracks[0], likedTracks)
+    void playTrack(visibleTracks[0], visibleTracks)
   }
 
   const handleShuffle = () => {
-    if (likedTracks.length === 0) return
-    const order = buildShuffleOrder(likedTracks)
-    const first = likedTracks.find((t) => t.id === order[0]) ?? likedTracks[0]
+    if (visibleTracks.length === 0) return
+    triggerLightHaptic()
+    const order = buildShuffleOrder(visibleTracks)
+    const first = visibleTracks.find((t) => t.id === order[0]) ?? visibleTracks[0]
     if (!usePlayerStore.getState().shuffle) {
       usePlayerStore.getState().toggleShuffle()
     }
-    void playTrack(first, likedTracks)
+    void playTrack(first, visibleTracks)
   }
 
   return (
@@ -61,11 +86,12 @@ export function LikedScreen() {
             <Text style={styles.title}>Liked Songs</Text>
             <Text style={styles.sub}>
               {likedTracks.length} track{likedTracks.length === 1 ? '' : 's'}
+              {durationText ? ` · ${durationText}` : ''}
             </Text>
           </View>
         </View>
 
-        {likedTracks.length > 0 && (
+        {visibleTracks.length > 0 && (
           <View style={styles.actions}>
             <Pressable
               onPress={handlePlayAll}
@@ -75,8 +101,8 @@ export function LikedScreen() {
                 pressed && styles.pressed
               ]}
             >
-              <Ionicons name="play" size={14} color="#FFFFFF" />
-              <Text style={styles.pillBtnText}>Play</Text>
+              <Ionicons name="play" size={14} color={palette.onPrimary} />
+              <Text style={[styles.pillBtnText, { color: palette.onPrimary }]}>Play</Text>
             </Pressable>
             <Pressable
               onPress={handleShuffle}
@@ -88,8 +114,32 @@ export function LikedScreen() {
         )}
       </View>
 
+      {likedTracks.length >= 10 && (
+        <View style={styles.searchWrap}>
+          <Ionicons name="search" size={16} color={THEME.textDim} />
+          <TextInput
+            value={likedSearch}
+            onChangeText={setLikedSearch}
+            placeholder="Search liked songs..."
+            placeholderTextColor={THEME.textDim}
+            style={styles.searchInput}
+            returnKeyType="search"
+          />
+          {likedSearch.length > 0 && (
+            <Pressable
+              onPress={() => setLikedSearch('')}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Clear liked songs search"
+            >
+              <Ionicons name="close-circle" size={18} color={THEME.textMuted} />
+            </Pressable>
+          )}
+        </View>
+      )}
+
       {likedTracks.length === 0 ? (
-        <View style={styles.empty}>
+        <View style={[styles.empty, { paddingBottom: bottomInset }]}>
           <View style={styles.emptyBadge}>
             <Ionicons name="heart-outline" size={38} color={THEME.rose} />
           </View>
@@ -100,7 +150,7 @@ export function LikedScreen() {
         </View>
       ) : (
         <FlatList
-          data={likedTracks}
+          data={visibleTracks}
           keyExtractor={(item) => String(item.id)}
           renderItem={({ item }) => (
             <TrackRow
@@ -109,14 +159,21 @@ export function LikedScreen() {
               isPlaying={item.id === activeTrackId && isPlaying}
               accentPreset={accentPreset}
               palette={palette}
-              onPress={() => void playTrack(item, likedTracks)}
+              onPress={() => void playTrack(item, visibleTracks)}
               onToggleLike={() => void toggleTrackLike(item.id)}
               onMorePress={() => setActionTrack(item)}
             />
           )}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[styles.listContent, { paddingBottom: bottomInset }]}
           initialNumToRender={18}
           windowSize={9}
+          ListEmptyComponent={
+            <View style={styles.noMatch}>
+              <Text style={styles.noMatchText}>
+                No liked songs match &quot;{likedSearch.trim()}&quot;
+              </Text>
+            </View>
+          }
         />
       )}
     </View>
@@ -167,7 +224,38 @@ const styles = StyleSheet.create({
   sub: {
     color: THEME.textMuted,
     fontSize: 12.5,
-    marginTop: 2
+    marginTop: 2,
+    fontVariant: ['tabular-nums']
+  },
+  searchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginHorizontal: 14,
+    marginBottom: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderTopColor: THEME.glassHighlight,
+    backgroundColor: THEME.glass
+  },
+  searchInput: {
+    flex: 1,
+    color: THEME.text,
+    fontSize: 13.5,
+    paddingVertical: 0
+  },
+  noMatch: {
+    paddingVertical: 44,
+    alignItems: 'center',
+    paddingHorizontal: 24
+  },
+  noMatchText: {
+    color: THEME.textMuted,
+    fontSize: 13.5,
+    textAlign: 'center'
   },
   actions: {
     flexDirection: 'row',

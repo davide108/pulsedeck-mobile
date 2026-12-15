@@ -12,6 +12,8 @@ import {
   TextInput,
   View
 } from 'react-native'
+import { useBottomChromeInset } from '../hooks/useBottomChromeInset'
+import { triggerSelectionHaptic } from '../shared/haptics'
 import { APP_VERSION } from '../shared/semver'
 import { ACCENT_PRESETS, type AccentPresetId } from '../shared/types'
 import { useLibraryStore } from '../store/useLibraryStore'
@@ -37,7 +39,10 @@ export function SettingsScreen() {
   const setAccentPreset = usePlayerStore((s) => s.setAccentPreset)
   const dynamicThemeEnabled = usePlayerStore((s) => s.dynamicThemeEnabled)
   const setDynamicThemeEnabled = usePlayerStore((s) => s.setDynamicThemeEnabled)
+  const hapticsEnabled = usePlayerStore((s) => s.hapticsEnabled)
+  const setHapticsEnabled = usePlayerStore((s) => s.setHapticsEnabled)
   const palette = usePlayerStore((s) => s.resolvedPalette)
+  const bottomInset = useBottomChromeInset(24)
   const updateState = usePlayerStore((s) => s.updateState)
   const autoCheckUpdates = usePlayerStore((s) => s.autoCheckUpdates)
   const githubToken = usePlayerStore((s) => s.githubToken)
@@ -66,13 +71,26 @@ export function SettingsScreen() {
   }
 
   return (
-    <ScrollView style={styles.root} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={styles.root}
+      contentContainerStyle={[styles.content, { paddingBottom: bottomInset }]}
+    >
       <Text style={styles.screenTitle}>Settings</Text>
       <Text style={styles.screenSub}>PulseDeck Mobile v{APP_VERSION}</Text>
 
       {/* Music Folders Card */}
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>Music Folders</Text>
+        <View style={styles.cardHeaderRow}>
+          <View
+            style={[
+              styles.sectionIconBadge,
+              { backgroundColor: palette.softBg, borderColor: palette.border }
+            ]}
+          >
+            <Ionicons name="folder-open" size={16} color={palette.glow} />
+          </View>
+          <Text style={styles.cardTitle}>Music Folders</Text>
+        </View>
         <Text style={styles.cardDesc}>
           Choose one or more folders on your phone. PulseDeck scans titles, artists, album art, and durations from your files.
         </Text>
@@ -118,11 +136,11 @@ export function SettingsScreen() {
           ]}
         >
           {isScanning ? (
-            <ActivityIndicator color="#FFFFFF" size="small" />
+            <ActivityIndicator color={palette.onPrimary} size="small" />
           ) : (
-            <Ionicons name="folder-open" size={18} color="#FFFFFF" />
+            <Ionicons name="folder-open" size={18} color={palette.onPrimary} />
           )}
-          <Text style={styles.primaryBtnText}>
+          <Text style={[styles.primaryBtnText, { color: palette.onPrimary }]}>
             {isScanning
               ? `Scanning ${scanFolderName ?? 'folder'} (${scannedCount})...`
               : 'Add Music Folder'}
@@ -158,7 +176,17 @@ export function SettingsScreen() {
       {/* Software Updates Card */}
       <View style={styles.card}>
         <View style={styles.updateHeader}>
-          <Text style={styles.cardTitle}>App Updates</Text>
+          <View style={styles.cardHeaderRow}>
+            <View
+              style={[
+                styles.sectionIconBadge,
+                { backgroundColor: palette.softBg, borderColor: palette.border }
+              ]}
+            >
+              <Ionicons name="cloud-download" size={16} color={palette.glow} />
+            </View>
+            <Text style={styles.cardTitle}>App Updates</Text>
+          </View>
           <Text style={styles.versionPill}>v{APP_VERSION}</Text>
         </View>
         <Text style={styles.cardDesc}>
@@ -203,8 +231,8 @@ export function SettingsScreen() {
               pressed && styles.pressed
             ]}
           >
-            <Ionicons name="open-outline" size={17} color="#FFFFFF" />
-            <Text style={styles.primaryBtnText}>
+            <Ionicons name="open-outline" size={17} color={palette.onPrimary} />
+            <Text style={[styles.primaryBtnText, { color: palette.onPrimary }]}>
               {updateState.status === 'available'
                 ? `Download v${updateState.latestVersion}`
                 : 'Open GitHub Releases in Browser'}
@@ -260,16 +288,26 @@ export function SettingsScreen() {
                 pressed && styles.pressed
               ]}
             >
-              <Text style={styles.tokenSaveText}>Save</Text>
+              <Text style={[styles.tokenSaveText, { color: palette.onPrimary }]}>Save</Text>
             </Pressable>
           </View>
         )}
       </View>
 
-      {/* Appearance */}
+      {/* Appearance & Feel */}
       <View style={styles.card}>
         <View style={styles.updateHeader}>
-          <Text style={styles.cardTitle}>Accent Theme</Text>
+          <View style={styles.cardHeaderRow}>
+            <View
+              style={[
+                styles.sectionIconBadge,
+                { backgroundColor: palette.softBg, borderColor: palette.border }
+              ]}
+            >
+              <Ionicons name="color-wand" size={16} color={palette.glow} />
+            </View>
+            <Text style={styles.cardTitle}>Appearance & Feel</Text>
+          </View>
           {palette.isDynamic && (
             <View
               style={[
@@ -292,7 +330,11 @@ export function SettingsScreen() {
           </View>
           <Switch
             value={dynamicThemeEnabled}
-            onValueChange={setDynamicThemeEnabled}
+            onValueChange={(enabled) => {
+              setDynamicThemeEnabled(enabled)
+              triggerSelectionHaptic()
+            }}
+            accessibilityLabel="Adaptive artwork colors"
             trackColor={{ false: '#2A2F42', true: palette.primary }}
             thumbColor="#FFFFFF"
           />
@@ -310,7 +352,10 @@ export function SettingsScreen() {
             return (
               <Pressable
                 key={preset.id}
-                onPress={() => setAccentPreset(preset.id as AccentPresetId)}
+                onPress={() => {
+                  setAccentPreset(preset.id as AccentPresetId)
+                  triggerSelectionHaptic()
+                }}
                 style={({ pressed }) => [
                   styles.swatchChip,
                   active && {
@@ -328,11 +373,40 @@ export function SettingsScreen() {
             )
           })}
         </View>
+
+        <View style={styles.switchRow}>
+          <View style={styles.switchLabelWrap}>
+            <Text style={styles.switchLabel}>Haptic Feedback</Text>
+            <Text style={styles.switchSub}>Subtle tactile ticks on tab switches and playback actions</Text>
+          </View>
+          <Switch
+            value={hapticsEnabled}
+            onValueChange={(enabled) => {
+              setHapticsEnabled(enabled)
+              if (enabled) {
+                triggerSelectionHaptic()
+              }
+            }}
+            accessibilityLabel="Haptic feedback"
+            trackColor={{ false: '#2A2F42', true: palette.primary }}
+            thumbColor="#FFFFFF"
+          />
+        </View>
       </View>
 
       {/* Stats */}
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>Library Overview</Text>
+        <View style={styles.cardHeaderRow}>
+          <View
+            style={[
+              styles.sectionIconBadge,
+              { backgroundColor: palette.softBg, borderColor: palette.border }
+            ]}
+          >
+            <Ionicons name="stats-chart" size={16} color={palette.glow} />
+          </View>
+          <Text style={styles.cardTitle}>Library Overview</Text>
+        </View>
         <View style={styles.statsStrip}>
           <View style={styles.statCell}>
             <Text style={styles.statVal}>{tracks.length}</Text>
@@ -377,11 +451,24 @@ const styles = StyleSheet.create({
   card: {
     borderRadius: RADIUS.lg,
     borderWidth: 1,
-    borderColor: THEME.border,
+    borderColor: THEME.dockBorder,
     borderTopColor: THEME.glassHighlight,
-    backgroundColor: THEME.glass,
+    backgroundColor: THEME.surfaceLow,
     padding: 16,
     gap: 10
+  },
+  cardHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10
+  },
+  sectionIconBadge: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center'
   },
   cardTitle: {
     color: THEME.text,
@@ -441,6 +528,7 @@ const styles = StyleSheet.create({
     color: THEME.textMuted,
     fontSize: 12,
     fontWeight: '700',
+    fontVariant: ['tabular-nums'],
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 8,

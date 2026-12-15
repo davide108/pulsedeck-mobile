@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons'
-import { useMemo } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
 import {
   ActivityIndicator,
   FlatList,
@@ -10,9 +10,14 @@ import {
   TextInput,
   View
 } from 'react-native'
+import { AlphabetRail } from '../components/AlphabetRail'
 import { TrackRow } from '../components/TrackRow'
+import { useBottomChromeInset } from '../hooks/useBottomChromeInset'
+import { useReducedMotion } from '../hooks/useReducedMotion'
+import { buildAlphabetIndexMap } from '../shared/alphabetIndex'
+import { triggerLightHaptic, triggerSelectionHaptic } from '../shared/haptics'
 import { buildShuffleOrder } from '../shared/playbackOrder'
-import type { TrackSortBy } from '../shared/types'
+import type { MobileTrack, TrackSortBy } from '../shared/types'
 import { useLibraryStore } from '../store/useLibraryStore'
 import { usePlayerStore } from '../store/usePlayerStore'
 import { THEME, TYPE } from '../theme/colors'
@@ -46,6 +51,9 @@ export function SongsScreen() {
   const accentPreset = usePlayerStore((s) => s.accentPreset)
   const palette = usePlayerStore((s) => s.resolvedPalette)
   const playTrack = usePlayerStore((s) => s.playTrack)
+  const bottomInset = useBottomChromeInset()
+  const reducedMotion = useReducedMotion()
+  const listRef = useRef<FlatList<MobileTrack>>(null)
 
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -77,8 +85,32 @@ export function SongsScreen() {
     return base
   }, [tracks, searchQuery, sortBy, sortDir])
 
+  const showAlphabetRail =
+    filtered.length >= 25 &&
+    (sortBy === 'title' || sortBy === 'artist') &&
+    sortDir === 'asc'
+
+  const alphabetMap = useMemo(
+    () =>
+      showAlphabetRail
+        ? buildAlphabetIndexMap(filtered, (t) => (sortBy === 'artist' ? t.artist : t.title))
+        : {},
+    [filtered, showAlphabetRail, sortBy]
+  )
+
+  const handleRailJump = useCallback(
+    (index: number) => {
+      listRef.current?.scrollToIndex({
+        index,
+        animated: !reducedMotion
+      })
+    },
+    [reducedMotion]
+  )
+
   const handlePlayAll = () => {
     if (filtered.length === 0) return
+    triggerLightHaptic()
     if (usePlayerStore.getState().shuffle) {
       usePlayerStore.getState().toggleShuffle()
     }
@@ -87,6 +119,7 @@ export function SongsScreen() {
 
   const handleShufflePlay = () => {
     if (filtered.length === 0) return
+    triggerLightHaptic()
     const order = buildShuffleOrder(filtered)
     const first = filtered.find((t) => t.id === order[0]) ?? filtered[0]
     if (!usePlayerStore.getState().shuffle) {
@@ -108,7 +141,10 @@ export function SongsScreen() {
         </View>
         <View style={styles.headerActions}>
           <Pressable
-            onPress={() => setFoldersModalOpen(true)}
+            onPress={() => {
+              triggerLightHaptic()
+              setFoldersModalOpen(true)
+            }}
             hitSlop={6}
             accessibilityRole="button"
             accessibilityLabel="Manage music folders"
@@ -130,8 +166,8 @@ export function SongsScreen() {
                   pressed && styles.pressed
                 ]}
               >
-                <Ionicons name="play" size={14} color="#FFFFFF" />
-                <Text style={styles.pillBtnText}>Play</Text>
+                <Ionicons name="play" size={14} color={palette.onPrimary} />
+                <Text style={[styles.pillBtnText, { color: palette.onPrimary }]}>Play</Text>
               </Pressable>
               <Pressable
                 onPress={handleShufflePlay}
@@ -177,7 +213,10 @@ export function SongsScreen() {
             return (
               <Pressable
                 key={opt.id}
-                onPress={() => setSort(opt.id)}
+                onPress={() => {
+                  triggerSelectionHaptic()
+                  setSort(opt.id)
+                }}
                 hitSlop={4}
                 accessibilityRole="button"
                 accessibilityLabel={`Sort by ${opt.label}`}
@@ -204,7 +243,7 @@ export function SongsScreen() {
 
       {/* Track List or Empty State */}
       {tracks.length === 0 ? (
-        <View style={styles.empty}>
+        <View style={[styles.empty, { paddingBottom: bottomInset }]}>
           <View
             style={[
               styles.emptyBadge,
@@ -232,11 +271,11 @@ export function SongsScreen() {
             ]}
           >
             {isScanning ? (
-              <ActivityIndicator color="#FFFFFF" size="small" />
+              <ActivityIndicator color={palette.onPrimary} size="small" />
             ) : (
-              <Ionicons name="add-circle-outline" size={18} color="#FFFFFF" />
+              <Ionicons name="add-circle-outline" size={18} color={palette.onPrimary} />
             )}
-            <Text style={styles.primaryCtaText}>
+            <Text style={[styles.primaryCtaText, { color: palette.onPrimary }]}>
               {isScanning
                 ? `Scanning ${scanFolderName ?? 'folder'} (${scannedCount})...`
                 : 'Add Music Folder'}
@@ -256,30 +295,52 @@ export function SongsScreen() {
           )}
         </View>
       ) : (
-        <FlatList
-          data={filtered}
-          keyExtractor={(item) => String(item.id)}
-          renderItem={({ item }) => (
-            <TrackRow
-              track={item}
-              isActive={item.id === activeTrackId}
-              isPlaying={item.id === activeTrackId && isPlaying}
-              accentPreset={accentPreset}
+        <View style={styles.listHost}>
+          <FlatList
+            ref={listRef}
+            data={filtered}
+            keyExtractor={(item) => String(item.id)}
+            onScrollToIndexFailed={(info) => {
+              listRef.current?.scrollToOffset({
+                offset: info.averageItemLength * info.index,
+                animated: false
+              })
+            }}
+            renderItem={({ item }) => (
+              <TrackRow
+                track={item}
+                isActive={item.id === activeTrackId}
+                isPlaying={item.id === activeTrackId && isPlaying}
+                accentPreset={accentPreset}
+                palette={palette}
+                onPress={() => void playTrack(item, filtered)}
+                onToggleLike={() => void toggleTrackLike(item.id)}
+                onMorePress={() => setActionTrack(item)}
+              />
+            )}
+            contentContainerStyle={[
+              styles.listContent,
+              { paddingBottom: bottomInset },
+              showAlphabetRail && styles.listRailPad
+            ]}
+            initialNumToRender={18}
+            windowSize={9}
+            ListEmptyComponent={
+              <View style={styles.noMatch}>
+                <Text style={styles.noMatchText}>No songs match &quot;{searchQuery}&quot;</Text>
+              </View>
+            }
+          />
+
+          {showAlphabetRail && (
+            <AlphabetRail
+              indexMap={alphabetMap}
               palette={palette}
-              onPress={() => void playTrack(item, filtered)}
-              onToggleLike={() => void toggleTrackLike(item.id)}
-              onMorePress={() => setActionTrack(item)}
+              bottomInset={bottomInset}
+              onSelectIndex={handleRailJump}
             />
           )}
-          contentContainerStyle={styles.listContent}
-          initialNumToRender={18}
-          windowSize={9}
-          ListEmptyComponent={
-            <View style={styles.noMatch}>
-              <Text style={styles.noMatchText}>No songs match "{searchQuery}"</Text>
-            </View>
-          }
-        />
+        </View>
       )}
     </View>
   )
@@ -397,6 +458,13 @@ const styles = StyleSheet.create({
     color: THEME.textMuted,
     fontSize: 12,
     fontWeight: '600'
+  },
+  listHost: {
+    flex: 1,
+    position: 'relative'
+  },
+  listRailPad: {
+    paddingRight: 22
   },
   listContent: {
     paddingBottom: 20

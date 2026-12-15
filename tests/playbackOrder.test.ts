@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildShuffleOrder,
+  moveUpcomingTrackId,
   resolveNormalNextTrack,
   resolveNormalPreviousTrack
 } from '../src/shared/playbackOrder'
@@ -126,5 +127,19 @@ describe('mobile playback order', () => {
         historyStack: []
       })
     ).toEqual({ prevTrack: tracks[0], consumedHistory: false })
+  })
+
+  it('reorders upcoming track IDs safely without crossing active track or bounds', () => {
+    const ids = [1, 2, 3, 4]
+    expect(moveUpcomingTrackId(ids, 2, 4, 'up')).toEqual([1, 2, 4, 3])
+    expect(moveUpcomingTrackId(ids, 2, 3, 'down')).toEqual([1, 2, 4, 3])
+    // Cannot move first upcoming track above activeTrackId (2)
+    expect(moveUpcomingTrackId(ids, 2, 3, 'up')).toBe(ids)
+    // Cannot move last track past end
+    expect(moveUpcomingTrackId(ids, 2, 4, 'down')).toBe(ids)
+    // Cannot move active track, already played track, or unknown track
+    expect(moveUpcomingTrackId(ids, 2, 2, 'down')).toBe(ids)
+    expect(moveUpcomingTrackId(ids, 2, 1, 'down')).toBe(ids)
+    expect(moveUpcomingTrackId(ids, 2, 99, 'up')).toBe(ids)
   })
 })

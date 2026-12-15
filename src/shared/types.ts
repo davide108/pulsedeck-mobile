@@ -21,6 +21,7 @@ export interface AccentPalette {
 
 export interface ResolvedThemePalette {
   primary: string
+  onPrimary: string
   glow: string
   softBg: string
   border: string
@@ -34,7 +35,7 @@ export const ACCENT_PRESETS: Record<AccentPresetId, AccentPalette> = {
     id: 'indigo',
     label: 'Pulse Indigo',
     primary: '#6366F1',
-    glow: '#38BDF8',
+    glow: '#A5B4FC',
     softBg: 'rgba(99, 102, 241, 0.16)',
     border: 'rgba(99, 102, 241, 0.42)'
   },
@@ -113,6 +114,7 @@ export interface PlaylistRecord {
   id: number
   name: string
   trackCount: number
+  artworkUris?: string[]
   createdAt: number
   updatedAt: number
 }

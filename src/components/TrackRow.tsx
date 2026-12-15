@@ -3,6 +3,7 @@ import { memo } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { presetToResolvedPalette } from '../shared/artworkPalette'
 import { formatDuration } from '../shared/format'
+import { triggerLightHaptic } from '../shared/haptics'
 import {
   ACCENT_PRESETS,
   type AccentPresetId,
@@ -11,6 +12,7 @@ import {
 } from '../shared/types'
 import { RADIUS, THEME } from '../theme/colors'
 import { ArtworkThumb } from './ArtworkThumb'
+import { EqualizerBars } from './EqualizerBars'
 
 interface TrackRowProps {
   track: MobileTrack
@@ -67,9 +69,8 @@ export const TrackRow = memo(function TrackRow({
           <View style={styles.meta}>
             <View style={styles.titleRow}>
               {isActive && (
-                <Ionicons
-                  name={isPlaying ? 'volume-high' : 'pause'}
-                  size={13}
+                <EqualizerBars
+                  isPlaying={isPlaying}
                   color={activePalette.glow}
                   style={styles.playingIcon}
                 />
@@ -95,6 +96,7 @@ export const TrackRow = memo(function TrackRow({
           <Pressable
             onPress={(e) => {
               e.stopPropagation()
+              triggerLightHaptic()
               onToggleLike()
             }}
             hitSlop={6}

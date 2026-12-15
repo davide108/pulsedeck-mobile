@@ -15,6 +15,22 @@ export function formatDuration(seconds: number | null | undefined): string {
   return `${mins}:${String(secs).padStart(2, '0')}`
 }
 
+/**
+ * Formats total collection duration as `X min` or `Xh Ym`.
+ */
+export function formatCollectionDuration(totalSeconds: number | null | undefined): string {
+  if (typeof totalSeconds !== 'number' || !Number.isFinite(totalSeconds) || totalSeconds <= 0) {
+    return ''
+  }
+  const totalMins = Math.max(1, Math.round(totalSeconds / 60))
+  if (totalMins < 60) {
+    return `${totalMins} min`
+  }
+  const hrs = Math.floor(totalMins / 60)
+  const remMins = totalMins % 60
+  return remMins > 0 ? `${hrs}h ${remMins}m` : `${hrs}h`
+}
+
 function isMissingTag(value: string | null | undefined): boolean {
   if (!value) return true
   const trimmed = value.trim().toLowerCase()

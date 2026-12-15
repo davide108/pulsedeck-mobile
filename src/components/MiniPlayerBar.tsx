@@ -1,100 +1,29 @@
 import { Ionicons } from '@expo/vector-icons'
 import { LinearGradient } from 'expo-linear-gradient'
-import { useEffect, useRef, type ReactNode } from 'react'
-import {
-  Animated,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-  type GestureResponderEvent,
-  type StyleProp,
-  type ViewStyle
-} from 'react-native'
+import { useCallback, useEffect } from 'react'
+import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native'
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler'
+import Animated, {
+  Extrapolation,
+  interpolate,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming
+} from 'react-native-reanimated'
+import { scheduleOnRN } from 'react-native-worklets'
 import { useReducedMotion } from '../hooks/useReducedMotion'
+import { triggerLightHaptic, triggerMediumHaptic } from '../shared/haptics'
 import { useLibraryStore } from '../store/useLibraryStore'
 import { usePlayerStore } from '../store/usePlayerStore'
 import { RADIUS, THEME } from '../theme/colors'
 import { ArtworkThumb } from './ArtworkThumb'
+import { ScalePressButton } from './ScalePressButton'
 
-interface SpringActionButtonProps {
-  onPress: (e: GestureResponderEvent) => void
-  style?: StyleProp<ViewStyle>
-  accessibilityLabel?: string
-  pulseTrigger?: boolean
-  reducedMotion?: boolean
-  children: ReactNode
-}
-
-function SpringActionButton({
-  onPress,
-  style,
-  accessibilityLabel,
-  pulseTrigger,
-  reducedMotion = false,
-  children
-}: SpringActionButtonProps) {
-  const scale = useRef(new Animated.Value(1)).current
-  const prevPulse = useRef(pulseTrigger)
-
-  useEffect(() => {
-    if (pulseTrigger !== undefined && pulseTrigger !== prevPulse.current) {
-      prevPulse.current = pulseTrigger
-      if (pulseTrigger && !reducedMotion) {
-        Animated.sequence([
-          Animated.spring(scale, {
-            toValue: 1.24,
-            useNativeDriver: true,
-            speed: 36,
-            bounciness: 12
-          }),
-          Animated.spring(scale, {
-            toValue: 1,
-            useNativeDriver: true,
-            speed: 24,
-            bounciness: 10
-          })
-        ]).start()
-      }
-    }
-  }, [pulseTrigger, reducedMotion, scale])
-
-  const handlePressIn = () => {
-    if (reducedMotion) return
-    Animated.spring(scale, {
-      toValue: 0.86,
-      useNativeDriver: true,
-      speed: 45,
-      bounciness: 6
-    }).start()
-  }
-
-  const handlePressOut = () => {
-    if (reducedMotion) return
-    Animated.spring(scale, {
-      toValue: 1,
-      useNativeDriver: true,
-      speed: 26,
-      bounciness: 10
-    }).start()
-  }
-
-  return (
-    <Pressable
-      onPress={onPress}
-      onPressIn={handlePressIn}
-      onPressOut={handlePressOut}
-      hitSlop={6}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-    >
-      <Animated.View style={[style, { transform: [{ scale }] }]}>
-        {children}
-      </Animated.View>
-    </Pressable>
-  )
-}
-
+/**
+ * Floating Mini-Player pill with UI-thread horizontal track swipe (next/prev),
+ * vertical swipe gestures (up to expand, down to dismiss), and animated progress bar.
+ */
 export function MiniPlayerBar() {
   const activeTrack = usePlayerStore((s) => s.activeTrack)
   const isPlaying = usePlayerStore((s) => s.isPlaying)
@@ -103,174 +32,290 @@ export function MiniPlayerBar() {
   const resolvedPalette = usePlayerStore((s) => s.resolvedPalette)
   const togglePlayPause = usePlayerStore((s) => s.togglePlayPause)
   const skipNext = usePlayerStore((s) => s.skipNext)
+  const skipPrevious = usePlayerStore((s) => s.skipPrevious)
   const stopPlayback = usePlayerStore((s) => s.stopPlayback)
   const setNowPlayingOpen = usePlayerStore((s) => s.setNowPlayingOpen)
   const toggleTrackLike = useLibraryStore((s) => s.toggleTrackLike)
   const reducedMotion = useReducedMotion()
 
-  const cardScale = useRef(new Animated.Value(1)).current
+  const cardWidth = useSharedValue(0)
+  const progressRatio = useSharedValue(0)
+  const cardScale = useSharedValue(1)
+  const translateX = useSharedValue(0)
+  const translateY = useSharedValue(0)
+  const dragAxis = useSharedValue(0) // 0: none, 1: horizontal, 2: vertical
+  const reducedMotionSV = useSharedValue(reducedMotion ? 1 : 0)
+
+  const totalSec = activeTrack ? (duration > 0 ? duration : activeTrack.duration) : 0
+  const nextProgress =
+    totalSec > 0 && Number.isFinite(currentTime)
+      ? Math.min(1, Math.max(0, currentTime / totalSec))
+      : 0
+
+  useEffect(() => {
+    reducedMotionSV.value = reducedMotion ? 1 : 0
+  }, [reducedMotion, reducedMotionSV])
+
+  useEffect(() => {
+    if (reducedMotion) {
+      progressRatio.value = nextProgress
+    } else {
+      progressRatio.value = withTiming(nextProgress, { duration: 220 })
+    }
+  }, [nextProgress, progressRatio, reducedMotion])
+
+  const handleSwipeNext = useCallback(() => {
+    triggerLightHaptic()
+    void skipNext('manual-next')
+  }, [skipNext])
+
+  const handleSwipePrev = useCallback(() => {
+    triggerLightHaptic()
+    void skipPrevious()
+  }, [skipPrevious])
+
+  const handleSwipeOpen = useCallback(() => {
+    triggerLightHaptic()
+    setNowPlayingOpen(true)
+  }, [setNowPlayingOpen])
+
+  const handleSwipeDismiss = useCallback(() => {
+    triggerMediumHaptic()
+    void stopPlayback()
+  }, [stopPlayback])
+
+  const panGesture = usePanGesture({
+    activeOffsetX: [-14, 14],
+    activeOffsetY: [-14, 14],
+    onUpdate: (e) => {
+      'worklet'
+      if (dragAxis.value === 0) {
+        if (Math.abs(e.translationX) >= Math.abs(e.translationY)) {
+          dragAxis.value = 1
+        } else {
+          dragAxis.value = 2
+        }
+      }
+
+      if (dragAxis.value === 1) {
+        translateX.value = Math.max(-46, Math.min(46, e.translationX * 0.42))
+        translateY.value = 0
+      } else {
+        translateY.value = Math.max(-18, Math.min(26, e.translationY * 0.35))
+        translateX.value = 0
+      }
+    },
+    onDeactivate: (e) => {
+      'worklet'
+      if (!e.canceled) {
+        if (dragAxis.value === 1) {
+          if (e.translationX < -60 || e.velocityX < -500) {
+            scheduleOnRN(handleSwipeNext)
+          } else if (e.translationX > 60 || e.velocityX > 500) {
+            scheduleOnRN(handleSwipePrev)
+          }
+        } else if (dragAxis.value === 2) {
+          if (e.translationY < -34 || e.velocityY < -420) {
+            scheduleOnRN(handleSwipeOpen)
+          } else if (e.translationY > 46 || e.velocityY > 520) {
+            scheduleOnRN(handleSwipeDismiss)
+          }
+        }
+      }
+
+      dragAxis.value = 0
+      if (reducedMotionSV.value === 1) {
+        translateX.value = 0
+        translateY.value = 0
+      } else {
+        translateX.value = withSpring(0, { damping: 20, stiffness: 320 })
+        translateY.value = withSpring(0, { damping: 20, stiffness: 320 })
+      }
+    }
+  })
+
+  const outerAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [
+      { scale: cardScale.value },
+      { translateY: translateY.value }
+    ]
+  }))
+
+  const contentAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: translateX.value }]
+  }))
+
+  const prevHintStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(translateX.value, [8, 36], [0, 0.9], Extrapolation.CLAMP)
+  }))
+
+  const nextHintStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(-translateX.value, [8, 36], [0, 0.9], Extrapolation.CLAMP)
+  }))
+
+  const progressAnimatedStyle = useAnimatedStyle(() => ({
+    width: cardWidth.value > 0 ? progressRatio.value * cardWidth.value : 0
+  }))
 
   if (!activeTrack) return null
 
-  const totalSec = duration > 0 ? duration : activeTrack.duration
-  const progressPct = totalSec > 0 ? Math.min(100, Math.max(0, (currentTime / totalSec) * 100)) : 0
-
   const handleCardPressIn = () => {
     if (reducedMotion) return
-    Animated.spring(cardScale, {
-      toValue: 0.985,
-      useNativeDriver: true,
-      speed: 40,
-      bounciness: 6
-    }).start()
+    cardScale.value = withSpring(0.985, { damping: 22, stiffness: 400 })
   }
 
   const handleCardPressOut = () => {
-    if (reducedMotion) return
-    Animated.spring(cardScale, {
-      toValue: 1,
-      useNativeDriver: true,
-      speed: 28,
-      bounciness: 8
-    }).start()
+    if (reducedMotion) {
+      cardScale.value = 1
+      return
+    }
+    cardScale.value = withSpring(1, { damping: 18, stiffness: 280 })
+  }
+
+  const handleCardLayout = (e: LayoutChangeEvent) => {
+    const w = e.nativeEvent.layout.width
+    if (w > 0) cardWidth.value = w
   }
 
   return (
     <View style={styles.wrapper}>
-      <Animated.View style={{ transform: [{ scale: cardScale }] }}>
-        <Pressable
-          onPress={() => setNowPlayingOpen(true)}
-          onPressIn={handleCardPressIn}
-          onPressOut={handleCardPressOut}
-          accessibilityRole="button"
-          accessibilityLabel={`Now playing ${activeTrack.title} by ${activeTrack.artist}. Tap to open player`}
-          style={[
-            styles.card,
-            {
-              borderColor: resolvedPalette.border,
-              shadowColor: resolvedPalette.primary
-            }
-          ]}
-        >
-          {/* Adaptive glass tint & specular sheen */}
-          <LinearGradient
-            colors={[resolvedPalette.softBg, 'rgba(255, 255, 255, 0.02)', 'rgba(9, 10, 15, 0.24)']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={StyleSheet.absoluteFill}
-            pointerEvents="none"
-          />
-          <LinearGradient
-            colors={['rgba(255, 255, 255, 0.11)', 'rgba(255, 255, 255, 0.0)']}
-            start={{ x: 0.5, y: 0 }}
-            end={{ x: 0.5, y: 0.55 }}
-            style={StyleSheet.absoluteFill}
-            pointerEvents="none"
-          />
-          <View style={styles.topHighlight} pointerEvents="none" />
-
-          <View style={styles.content}>
-            <ArtworkThumb
-              artworkUri={activeTrack.artworkUri}
-              seed={`${activeTrack.artist}:${activeTrack.title}`}
-              size={42}
-              radius={10}
+      <GestureDetector gesture={panGesture}>
+        <Animated.View style={outerAnimatedStyle}>
+          <Pressable
+            onLayout={handleCardLayout}
+            onPress={() => {
+              triggerLightHaptic()
+              setNowPlayingOpen(true)
+            }}
+            onPressIn={handleCardPressIn}
+            onPressOut={handleCardPressOut}
+            accessibilityRole="button"
+            accessibilityLabel={`Now playing ${activeTrack.title} by ${activeTrack.artist}. Tap to open player, swipe left or right to skip`}
+            style={[
+              styles.card,
+              {
+                borderColor: resolvedPalette.border,
+                shadowColor: resolvedPalette.primary
+              }
+            ]}
+          >
+            {/* Adaptive glass tint & specular sheen */}
+            <LinearGradient
+              colors={[resolvedPalette.softBg, 'rgba(255, 255, 255, 0.02)', 'rgba(9, 10, 15, 0.24)']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+              pointerEvents="none"
             />
+            <LinearGradient
+              colors={['rgba(255, 255, 255, 0.11)', 'rgba(255, 255, 255, 0.0)']}
+              start={{ x: 0.5, y: 0 }}
+              end={{ x: 0.5, y: 0.55 }}
+              style={StyleSheet.absoluteFill}
+              pointerEvents="none"
+            />
+            <View style={styles.topHighlight} pointerEvents="none" />
 
-            <View style={styles.info}>
-              <Text numberOfLines={1} style={styles.title}>
-                {activeTrack.title}
-              </Text>
-              <Text numberOfLines={1} style={styles.artist}>
-                {activeTrack.artist}
-              </Text>
-            </View>
+            {/* Swipe-skip directional cues */}
+            <Animated.View pointerEvents="none" style={[styles.hintLeft, prevHintStyle]}>
+              <Ionicons name="play-skip-back" size={16} color={resolvedPalette.glow} />
+            </Animated.View>
+            <Animated.View pointerEvents="none" style={[styles.hintRight, nextHintStyle]}>
+              <Ionicons name="play-skip-forward" size={16} color={resolvedPalette.glow} />
+            </Animated.View>
 
-            <View style={styles.controls}>
-              <SpringActionButton
-                onPress={(e) => {
-                  e.stopPropagation()
-                  void toggleTrackLike(activeTrack.id)
-                }}
-                pulseTrigger={activeTrack.isLiked}
-                reducedMotion={reducedMotion}
-                accessibilityLabel={activeTrack.isLiked ? 'Unlike song' : 'Like song'}
-                style={styles.btn}
-              >
-                <Ionicons
-                  name={activeTrack.isLiked ? 'heart' : 'heart-outline'}
-                  size={19}
-                  color={activeTrack.isLiked ? THEME.rose : THEME.textMuted}
-                />
-              </SpringActionButton>
+            <Animated.View style={[styles.content, contentAnimatedStyle]}>
+              <ArtworkThumb
+                artworkUri={activeTrack.artworkUri}
+                seed={`${activeTrack.artist}:${activeTrack.title}`}
+                size={42}
+                radius={10}
+              />
 
-              <SpringActionButton
-                onPress={(e) => {
-                  e.stopPropagation()
-                  void togglePlayPause()
-                }}
-                reducedMotion={reducedMotion}
-                accessibilityLabel={isPlaying ? 'Pause' : 'Play'}
+              <View style={styles.info}>
+                <Text numberOfLines={1} style={styles.title}>
+                  {activeTrack.title}
+                </Text>
+                <Text numberOfLines={1} style={styles.artist}>
+                  {activeTrack.artist}
+                </Text>
+              </View>
+
+              <View style={styles.controls}>
+                <ScalePressButton
+                  onPress={(e) => {
+                    e.stopPropagation()
+                    triggerLightHaptic()
+                    void toggleTrackLike(activeTrack.id)
+                  }}
+                  pulseTrigger={activeTrack.isLiked}
+                  accessibilityLabel={activeTrack.isLiked ? 'Unlike song' : 'Like song'}
+                  style={styles.btn}
+                >
+                  <Ionicons
+                    name={activeTrack.isLiked ? 'heart' : 'heart-outline'}
+                    size={20}
+                    color={activeTrack.isLiked ? THEME.rose : THEME.textMuted}
+                  />
+                </ScalePressButton>
+
+                <ScalePressButton
+                  onPress={(e) => {
+                    e.stopPropagation()
+                    triggerLightHaptic()
+                    void togglePlayPause()
+                  }}
+                  accessibilityLabel={isPlaying ? 'Pause' : 'Play'}
+                  style={[
+                    styles.playBtn,
+                    {
+                      backgroundColor: resolvedPalette.primary,
+                      shadowColor: resolvedPalette.primary
+                    }
+                  ]}
+                >
+                  <Ionicons
+                    name={isPlaying ? 'pause' : 'play'}
+                    size={18}
+                    color={resolvedPalette.onPrimary}
+                    style={isPlaying ? undefined : { marginLeft: 2 }}
+                  />
+                </ScalePressButton>
+
+                <ScalePressButton
+                  onPress={(e) => {
+                    e.stopPropagation()
+                    triggerLightHaptic()
+                    void skipNext('manual-next')
+                  }}
+                  accessibilityLabel="Next track"
+                  style={styles.btn}
+                >
+                  <Ionicons name="play-skip-forward" size={20} color={THEME.text} />
+                </ScalePressButton>
+              </View>
+            </Animated.View>
+
+            <View style={styles.progressTrack}>
+              <Animated.View
                 style={[
-                  styles.playBtn,
-                  {
-                    backgroundColor: resolvedPalette.primary,
-                    shadowColor: resolvedPalette.primary
-                  }
+                  styles.progressFill,
+                  { backgroundColor: resolvedPalette.glow },
+                  progressAnimatedStyle
                 ]}
-              >
-                <Ionicons
-                  name={isPlaying ? 'pause' : 'play'}
-                  size={18}
-                  color="#FFFFFF"
-                  style={isPlaying ? undefined : { marginLeft: 2 }}
-                />
-              </SpringActionButton>
-
-              <SpringActionButton
-                onPress={(e) => {
-                  e.stopPropagation()
-                  void skipNext('manual-next')
-                }}
-                reducedMotion={reducedMotion}
-                accessibilityLabel="Next track"
-                style={styles.btn}
-              >
-                <Ionicons name="play-skip-forward" size={19} color={THEME.text} />
-              </SpringActionButton>
-
-              <SpringActionButton
-                onPress={(e) => {
-                  e.stopPropagation()
-                  void stopPlayback()
-                }}
-                reducedMotion={reducedMotion}
-                accessibilityLabel="Stop playback and dismiss player"
-                style={styles.btn}
-              >
-                <Ionicons name="close" size={18} color={THEME.textDim} />
-              </SpringActionButton>
+              />
             </View>
-          </View>
-
-          <View style={styles.progressTrack}>
-            <View
-              style={[
-                styles.progressFill,
-                { width: `${progressPct}%`, backgroundColor: resolvedPalette.glow }
-              ]}
-            />
-          </View>
-        </Pressable>
-      </Animated.View>
+          </Pressable>
+        </Animated.View>
+      </GestureDetector>
     </View>
   )
 }
 
 const styles = StyleSheet.create({
   wrapper: {
-    paddingHorizontal: 12,
-    paddingBottom: 6,
+    paddingHorizontal: 14,
+    paddingBottom: 8,
     backgroundColor: 'transparent'
   },
   card: {
@@ -278,6 +323,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     backgroundColor: THEME.glassElevated,
     overflow: 'hidden',
+    position: 'relative',
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.24,
     shadowRadius: 12,
@@ -290,6 +336,20 @@ const styles = StyleSheet.create({
     right: 0,
     height: 1,
     backgroundColor: THEME.glassHighlight
+  },
+  hintLeft: {
+    position: 'absolute',
+    left: 14,
+    top: 0,
+    bottom: 2.5,
+    justifyContent: 'center'
+  },
+  hintRight: {
+    position: 'absolute',
+    right: 14,
+    top: 0,
+    bottom: 2.5,
+    justifyContent: 'center'
   },
   content: {
     flexDirection: 'row',
@@ -315,19 +375,19 @@ const styles = StyleSheet.create({
   controls: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4
+    gap: 6
   },
   btn: {
-    width: 36,
-    height: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 18
-  },
-  playBtn: {
     width: 38,
     height: 38,
-    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 19
+  },
+  playBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
     shadowOffset: { width: 0, height: 3 },
@@ -336,7 +396,7 @@ const styles = StyleSheet.create({
     elevation: 4
   },
   progressTrack: {
-    height: 3,
+    height: 2.5,
     width: '100%',
     backgroundColor: 'rgba(255, 255, 255, 0.1)'
   },

@@ -518,10 +518,32 @@ export async function listPlaylists(): Promise<PlaylistRecord[]> {
      GROUP BY p.id
      ORDER BY p.updated_at DESC, p.id DESC`
   )
+
+  const artRows = await db.getAllAsync<{ playlist_id: number; artwork_uri: string }>(
+    `SELECT pt.playlist_id, t.artwork_uri
+     FROM playlist_tracks pt
+     INNER JOIN tracks t ON t.id = pt.track_id AND t.is_missing = 0
+     WHERE t.artwork_uri IS NOT NULL AND t.artwork_uri != ''
+     ORDER BY pt.playlist_id ASC, pt.position ASC, pt.added_at ASC`
+  )
+
+  const artworkByPlaylist = new Map<number, string[]>()
+  for (const row of artRows) {
+    let list = artworkByPlaylist.get(row.playlist_id)
+    if (!list) {
+      list = []
+      artworkByPlaylist.set(row.playlist_id, list)
+    }
+    if (list.length < 4 && !list.includes(row.artwork_uri)) {
+      list.push(row.artwork_uri)
+    }
+  }
+
   return rows.map((row) => ({
     id: row.id,
     name: row.name,
     trackCount: Number(row.track_count ?? 0),
+    artworkUris: artworkByPlaylist.get(row.id) ?? [],
     createdAt: Number(row.created_at),
     updatedAt: Number(row.updated_at)
   }))
@@ -541,6 +563,7 @@ export async function createPlaylist(name: string): Promise<PlaylistRecord> {
     id: Number(result.lastInsertRowId),
     name: cleanName,
     trackCount: 0,
+    artworkUris: [],
     createdAt: now,
     updatedAt: now
   }

@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons'
 import { LinearGradient } from 'expo-linear-gradient'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert,
   FlatList,
@@ -11,10 +11,24 @@ import {
   TextInput,
   View
 } from 'react-native'
+import Animated, {
+  Extrapolation,
+  interpolate,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue
+} from 'react-native-reanimated'
+import { AlphabetRail } from '../components/AlphabetRail'
+import { ArtworkMosaic } from '../components/ArtworkMosaic'
 import { TrackRow } from '../components/TrackRow'
 import { WifiSyncImportModal } from '../components/WifiSyncImportModal'
+import { useBottomChromeInset } from '../hooks/useBottomChromeInset'
+import { useReducedMotion } from '../hooks/useReducedMotion'
+import { buildAlphabetIndexMap } from '../shared/alphabetIndex'
+import { formatCollectionDuration } from '../shared/format'
+import { triggerLightHaptic, triggerSelectionHaptic } from '../shared/haptics'
 import { buildShuffleOrder } from '../shared/playbackOrder'
-import type { SortDir, TrackSortBy } from '../shared/types'
+import type { MobileTrack, SortDir, TrackSortBy } from '../shared/types'
 import { useLibraryStore } from '../store/useLibraryStore'
 import { usePlayerStore } from '../store/usePlayerStore'
 import { RADIUS, THEME, TYPE } from '../theme/colors'
@@ -30,7 +44,12 @@ const PLAYLIST_SORT_OPTIONS: ReadonlyArray<{ id: PlaylistSortBy; label: string }
   { id: 'duration', label: 'Length' }
 ]
 
+/**
+ * Playlists directory & detail screen featuring 2x2 cover mosaics,
+ * collapsing sticky headers, sort/search, A–Z fast-scroll rail, and Wi-Fi Sync.
+ */
 export function PlaylistsScreen() {
+  const reducedMotion = useReducedMotion()
   const playlists = useLibraryStore((s) => s.playlists)
   const selectedPlaylistId = useLibraryStore((s) => s.selectedPlaylistId)
   const playlistTracks = useLibraryStore((s) => s.playlistTracks)
@@ -47,6 +66,7 @@ export function PlaylistsScreen() {
   const accentPreset = usePlayerStore((s) => s.accentPreset)
   const palette = usePlayerStore((s) => s.resolvedPalette)
   const playTrack = usePlayerStore((s) => s.playTrack)
+  const bottomInset = useBottomChromeInset()
 
   const [newName, setNewName] = useState('')
   const [importModalOpen, setImportModalOpen] = useState(false)
@@ -54,15 +74,48 @@ export function PlaylistsScreen() {
   const [playlistSortBy, setPlaylistSortBy] = useState<PlaylistSortBy>('order')
   const [playlistSortDir, setPlaylistSortDir] = useState<SortDir>('asc')
 
+  const trackListRef = useRef<FlatList<MobileTrack>>(null)
+  const detailScrollY = useSharedValue(0)
+  const reducedMotionSV = useSharedValue(reducedMotion ? 1 : 0)
+
+  useEffect(() => {
+    reducedMotionSV.value = reducedMotion ? 1 : 0
+  }, [reducedMotion, reducedMotionSV])
+
   useEffect(() => {
     setPlaylistSearch('')
     setPlaylistSortBy('order')
     setPlaylistSortDir('asc')
-  }, [selectedPlaylistId])
+    detailScrollY.value = 0
+  }, [selectedPlaylistId, detailScrollY])
+
+  const detailScrollHandler = useAnimatedScrollHandler({
+    onScroll: (event) => {
+      detailScrollY.value = event.contentOffset.y
+    }
+  })
+
+  const stickyTitleStyle = useAnimatedStyle(() => {
+    if (reducedMotionSV.value === 1) {
+      return {
+        opacity: detailScrollY.value > 72 ? 1 : 0,
+        transform: [{ translateY: 0 }]
+      }
+    }
+    return {
+      opacity: interpolate(detailScrollY.value, [52, 88], [0, 1], Extrapolation.CLAMP),
+      transform: [
+        {
+          translateY: interpolate(detailScrollY.value, [52, 88], [6, 0], Extrapolation.CLAMP)
+        }
+      ]
+    }
+  })
 
   const selectedPlaylist = playlists.find((p) => p.id === selectedPlaylistId) ?? null
 
   const handlePlaylistSort = (nextSortBy: PlaylistSortBy) => {
+    triggerSelectionHaptic()
     if (playlistSortBy === nextSortBy) {
       setPlaylistSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))
       return
@@ -105,9 +158,46 @@ export function PlaylistsScreen() {
     return base
   }, [playlistTracks, playlistSearch, playlistSortBy, playlistSortDir])
 
+  const playlistArtworks = useMemo(() => {
+    const out: string[] = []
+    for (const track of playlistTracks) {
+      if (track.artworkUri && !out.includes(track.artworkUri)) {
+        out.push(track.artworkUri)
+        if (out.length === 4) break
+      }
+    }
+    return out
+  }, [playlistTracks])
+
+  const showPlaylistRail =
+    filteredPlaylistTracks.length >= 25 &&
+    (playlistSortBy === 'title' || playlistSortBy === 'artist') &&
+    playlistSortDir === 'asc'
+
+  const playlistAlphabetMap = useMemo(
+    () =>
+      showPlaylistRail
+        ? buildAlphabetIndexMap(filteredPlaylistTracks, (t) =>
+            playlistSortBy === 'artist' ? t.artist : t.title
+          )
+        : {},
+    [filteredPlaylistTracks, playlistSortBy, showPlaylistRail]
+  )
+
+  const handleRailJump = useCallback(
+    (index: number) => {
+      trackListRef.current?.scrollToIndex({
+        index,
+        animated: !reducedMotion
+      })
+    },
+    [reducedMotion]
+  )
+
   const handleCreate = async () => {
     const clean = newName.trim()
     if (!clean) return
+    triggerLightHaptic()
     await createPlaylist(clean)
     setNewName('')
   }
@@ -128,22 +218,66 @@ export function PlaylistsScreen() {
   }
 
   if (selectedPlaylist) {
+    const totalDurationSec = playlistTracks.reduce((sum, t) => sum + (t.duration || 0), 0)
+    const durationText = formatCollectionDuration(totalDurationSec)
+    const heroElement = (
+      <View style={[styles.playlistBanner, { borderColor: palette.border }]}>
+        <LinearGradient
+          colors={[palette.softBg, 'rgba(17, 19, 28, 0.25)']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          pointerEvents="none"
+          style={StyleSheet.absoluteFill}
+        />
+        <View style={[styles.mosaicShadow, { shadowColor: palette.primary }]}>
+          <ArtworkMosaic
+            artworkUris={playlistArtworks}
+            seed={selectedPlaylist.name}
+            size={78}
+            radius={16}
+          />
+        </View>
+        <View style={styles.playlistBannerText}>
+          <Text numberOfLines={2} style={styles.playlistTitle}>
+            {selectedPlaylist.name}
+          </Text>
+          <Text style={styles.playlistSub}>
+            {playlistSearch.trim().length > 0
+              ? `${filteredPlaylistTracks.length} of ${playlistTracks.length} track${playlistTracks.length === 1 ? '' : 's'}`
+              : `${playlistTracks.length} track${playlistTracks.length === 1 ? '' : 's'}`}
+            {durationText ? ` · ${durationText}` : ''}
+          </Text>
+        </View>
+      </View>
+    )
+
     return (
       <View style={styles.root}>
         <View style={styles.drillHeader}>
           <Pressable
-            onPress={() => void selectPlaylist(null)}
+            onPress={() => {
+              triggerLightHaptic()
+              void selectPlaylist(null)
+            }}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Back to Playlists"
             style={({ pressed }) => [styles.backBtn, pressed && styles.pressed]}
           >
             <Ionicons name="chevron-back" size={20} color={THEME.text} />
             <Text style={styles.backLabel}>Playlists</Text>
           </Pressable>
 
+          <Animated.Text numberOfLines={1} style={[styles.stickyTitle, stickyTitleStyle]}>
+            {selectedPlaylist.name}
+          </Animated.Text>
+
           <View style={styles.headerActions}>
             {filteredPlaylistTracks.length > 0 && (
               <>
                 <Pressable
                   onPress={() => {
+                    triggerLightHaptic()
                     if (usePlayerStore.getState().shuffle) usePlayerStore.getState().toggleShuffle()
                     void playTrack(filteredPlaylistTracks[0], filteredPlaylistTracks)
                   }}
@@ -156,11 +290,12 @@ export function PlaylistsScreen() {
                     pressed && styles.pressed
                   ]}
                 >
-                  <Ionicons name="play" size={14} color="#FFFFFF" />
-                  <Text style={styles.pillBtnText}>Play</Text>
+                  <Ionicons name="play" size={14} color={palette.onPrimary} />
+                  <Text style={[styles.pillBtnText, { color: palette.onPrimary }]}>Play</Text>
                 </Pressable>
                 <Pressable
                   onPress={() => {
+                    triggerLightHaptic()
                     const order = buildShuffleOrder(filteredPlaylistTracks)
                     const first =
                       filteredPlaylistTracks.find((t) => t.id === order[0]) ??
@@ -189,24 +324,8 @@ export function PlaylistsScreen() {
           </View>
         </View>
 
-        <View style={[styles.playlistBanner, { borderColor: palette.border }]}>
-          <LinearGradient
-            colors={[palette.softBg, 'rgba(17, 19, 28, 0.25)']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            pointerEvents="none"
-            style={StyleSheet.absoluteFill}
-          />
-          <Text style={styles.playlistTitle}>{selectedPlaylist.name}</Text>
-          <Text style={styles.playlistSub}>
-            {playlistSearch.trim().length > 0
-              ? `${filteredPlaylistTracks.length} of ${playlistTracks.length} track${playlistTracks.length === 1 ? '' : 's'}`
-              : `${playlistTracks.length} track${playlistTracks.length === 1 ? '' : 's'}`}
-          </Text>
-        </View>
-
         {playlistTracks.length > 0 && (
-          <>
+          <View style={styles.filterBlock}>
             <View style={styles.searchWrap}>
               <Ionicons name="search" size={16} color={THEME.textDim} />
               <TextInput
@@ -264,37 +383,62 @@ export function PlaylistsScreen() {
                 })}
               </ScrollView>
             </View>
-          </>
+          </View>
         )}
 
-        <FlatList
-          data={filteredPlaylistTracks}
-          keyExtractor={(item) => String(item.id)}
-          renderItem={({ item }) => (
-            <TrackRow
-              track={item}
-              isActive={item.id === activeTrackId}
-              isPlaying={item.id === activeTrackId && isPlaying}
-              accentPreset={accentPreset}
+        <View style={styles.listHost}>
+          <Animated.FlatList
+            ref={trackListRef as React.Ref<never>}
+            data={filteredPlaylistTracks}
+            keyExtractor={(item) => String(item.id)}
+            ListHeaderComponent={heroElement}
+            onScroll={detailScrollHandler}
+            scrollEventThrottle={16}
+            onScrollToIndexFailed={(info) => {
+              trackListRef.current?.scrollToOffset({
+                offset: info.averageItemLength * info.index,
+                animated: false
+              })
+            }}
+            renderItem={({ item }) => (
+              <TrackRow
+                track={item}
+                isActive={item.id === activeTrackId}
+                isPlaying={item.id === activeTrackId && isPlaying}
+                accentPreset={accentPreset}
+                palette={palette}
+                onPress={() => void playTrack(item, filteredPlaylistTracks)}
+                onToggleLike={() => void toggleTrackLike(item.id)}
+                onRemovePress={() => void removeTrackFromPlaylist(selectedPlaylist.id, item.id)}
+                removeAccessibilityLabel={`Remove ${item.title} from ${selectedPlaylist.name}`}
+                onMorePress={() => setActionTrack(item)}
+              />
+            )}
+            contentContainerStyle={[
+              styles.listContent,
+              { paddingBottom: bottomInset },
+              showPlaylistRail && styles.listRailPad
+            ]}
+            ListEmptyComponent={
+              <View style={styles.empty}>
+                <Text style={styles.emptyBody}>
+                  {playlistTracks.length > 0
+                    ? 'No matching tracks in this playlist.'
+                    : 'Tap ••• on any track in Library or Liked Songs to add it here.'}
+                </Text>
+              </View>
+            }
+          />
+
+          {showPlaylistRail && (
+            <AlphabetRail
+              indexMap={playlistAlphabetMap}
               palette={palette}
-              onPress={() => void playTrack(item, filteredPlaylistTracks)}
-              onToggleLike={() => void toggleTrackLike(item.id)}
-              onRemovePress={() => void removeTrackFromPlaylist(selectedPlaylist.id, item.id)}
-              removeAccessibilityLabel={`Remove ${item.title} from ${selectedPlaylist.name}`}
-              onMorePress={() => setActionTrack(item)}
+              bottomInset={bottomInset}
+              onSelectIndex={handleRailJump}
             />
           )}
-          contentContainerStyle={styles.listContent}
-          ListEmptyComponent={
-            <View style={styles.empty}>
-              <Text style={styles.emptyBody}>
-                {playlistTracks.length > 0
-                  ? 'No matching tracks in this playlist.'
-                  : 'Tap ••• on any track in Library or Liked Songs to add it here.'}
-              </Text>
-            </View>
-          }
-        />
+        </View>
       </View>
     )
   }
@@ -308,7 +452,10 @@ export function PlaylistsScreen() {
         </View>
 
         <Pressable
-          onPress={() => setImportModalOpen(true)}
+          onPress={() => {
+            triggerLightHaptic()
+            setImportModalOpen(true)
+          }}
           hitSlop={6}
           accessibilityRole="button"
           accessibilityLabel="Import playlist from PC over Wi-Fi"
@@ -338,7 +485,7 @@ export function PlaylistsScreen() {
             pressed && styles.pressed
           ]}
         >
-          <Ionicons name="add" size={22} color="#FFFFFF" />
+          <Ionicons name="add" size={22} color={palette.onPrimary} />
         </Pressable>
       </View>
 
@@ -353,14 +500,12 @@ export function PlaylistsScreen() {
               accessibilityLabel={`${item.name}, ${item.trackCount} track${item.trackCount === 1 ? '' : 's'}`}
               style={({ pressed }) => [styles.playlistRow, pressed && styles.playlistRowPressed]}
             >
-              <View
-                style={[
-                  styles.playlistIcon,
-                  { backgroundColor: palette.softBg, borderColor: palette.border }
-                ]}
-              >
-                <Ionicons name="musical-notes" size={20} color={palette.glow} />
-              </View>
+              <ArtworkMosaic
+                artworkUris={item.artworkUris ?? []}
+                seed={item.name}
+                size={50}
+                radius={12}
+              />
               <View style={styles.playlistMeta}>
                 <Text numberOfLines={1} style={styles.playlistName}>
                   {item.name}
@@ -374,7 +519,7 @@ export function PlaylistsScreen() {
             <View style={styles.playlistDivider} />
           </View>
         )}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[styles.listContent, { paddingBottom: bottomInset }]}
         ListEmptyComponent={
           <View style={styles.empty}>
             <Ionicons name="list-outline" size={40} color={THEME.textDim} />
@@ -477,7 +622,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    minHeight: 64,
+    minHeight: 66,
     paddingHorizontal: 10,
     paddingVertical: 9,
     borderRadius: RADIUS.md
@@ -487,20 +632,12 @@ const styles = StyleSheet.create({
   },
   playlistDivider: {
     height: StyleSheet.hairlineWidth,
-    marginLeft: 68,
+    marginLeft: 72,
     marginRight: 10,
     backgroundColor: THEME.divider
   },
   pressed: {
     opacity: 0.75
-  },
-  playlistIcon: {
-    width: 46,
-    height: 46,
-    borderRadius: 12,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center'
   },
   playlistMeta: {
     flex: 1,
@@ -514,27 +651,36 @@ const styles = StyleSheet.create({
   playlistCount: {
     color: THEME.textMuted,
     fontSize: 12,
-    marginTop: 2
+    marginTop: 2,
+    fontVariant: ['tabular-nums']
   },
   drillHeader: {
     paddingHorizontal: 14,
     paddingTop: 10,
-    paddingBottom: 8,
+    paddingBottom: 6,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between'
+    justifyContent: 'space-between',
+    gap: 8
   },
   backBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
     paddingVertical: 4,
-    paddingRight: 8
+    paddingRight: 4
   },
   backLabel: {
     color: THEME.text,
     fontSize: 14,
     fontWeight: '600'
+  },
+  stickyTitle: {
+    flex: 1,
+    color: THEME.text,
+    fontSize: 15,
+    fontWeight: '700',
+    textAlign: 'center'
   },
   headerActions: {
     flexDirection: 'row',
@@ -564,25 +710,50 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center'
   },
+  filterBlock: {
+    marginBottom: 4
+  },
+  listHost: {
+    flex: 1,
+    position: 'relative'
+  },
+  listRailPad: {
+    paddingRight: 22
+  },
   playlistBanner: {
     marginHorizontal: 14,
-    marginBottom: 8,
+    marginTop: 4,
+    marginBottom: 10,
     padding: 14,
-    borderRadius: 18,
+    borderRadius: 20,
     borderWidth: 1,
     borderTopColor: THEME.glassHighlight,
     backgroundColor: THEME.glass,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
     overflow: 'hidden'
+  },
+  mosaicShadow: {
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.35,
+    shadowRadius: 16,
+    elevation: 8
+  },
+  playlistBannerText: {
+    flex: 1,
+    minWidth: 0
   },
   playlistTitle: {
     color: THEME.text,
-    fontSize: 20,
-    fontWeight: '800'
+    fontSize: 21,
+    fontWeight: '800',
+    letterSpacing: -0.3
   },
   playlistSub: {
     color: THEME.textMuted,
     fontSize: 12.5,
-    marginTop: 2,
+    marginTop: 3,
     fontVariant: ['tabular-nums']
   },
   searchWrap: {
@@ -592,7 +763,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 14,
     marginTop: 2,
     paddingHorizontal: 12,
-    paddingVertical: 9,
+    paddingVertical: 8,
     borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: THEME.border,
@@ -606,8 +777,8 @@ const styles = StyleSheet.create({
     paddingVertical: 0
   },
   sortStripWrap: {
-    marginTop: 10,
-    marginBottom: 6
+    marginTop: 8,
+    marginBottom: 4
   },
   sortStrip: {
     paddingHorizontal: 14,

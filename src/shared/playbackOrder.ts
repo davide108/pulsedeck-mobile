@@ -229,3 +229,29 @@ export function resolveNormalPreviousTrack<T extends Pick<MobileTrack, 'id'>>(
 
   return { prevTrack: null, consumedHistory: false }
 }
+
+/**
+ * Swaps an upcoming track one slot up or down without crossing the active or past tracks.
+ */
+export function moveUpcomingTrackId(
+  ids: number[],
+  activeTrackId: number | null,
+  trackId: number,
+  direction: 'up' | 'down'
+): number[] {
+  const currentIdx = ids.indexOf(trackId)
+  if (currentIdx === -1) return ids
+
+  const activeIdx = activeTrackId !== null ? ids.indexOf(activeTrackId) : -1
+  const minIdx = activeIdx >= 0 ? activeIdx + 1 : 0
+  if (currentIdx < minIdx) return ids
+
+  const targetIdx = direction === 'up' ? currentIdx - 1 : currentIdx + 1
+  if (targetIdx < minIdx || targetIdx >= ids.length) return ids
+
+  const next = [...ids]
+  const tmp = next[currentIdx]
+  next[currentIdx] = next[targetIdx]
+  next[targetIdx] = tmp
+  return next
+}
