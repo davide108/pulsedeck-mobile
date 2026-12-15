@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+  buildSafeShareFilename,
   deriveTrackMetadataFromFilename,
   formatCollectionDuration,
-  formatDuration
+  formatDuration,
+  inferAudioMimeType
 } from '../src/shared/format'
 import {
   cleanQueryText,
@@ -90,5 +92,16 @@ describe('mobile formatting & filename metadata derivation', () => {
       artist: 'Custom Artist',
       album: 'Album X'
     })
+  })
+
+  it('infers audio MIME types and sanitizes shared filenames', () => {
+    expect(inferAudioMimeType('song.mp3')).toBe('audio/mpeg')
+    expect(inferAudioMimeType('track.flac')).toBe('audio/flac')
+    expect(inferAudioMimeType('track.m4a')).toBe('audio/mp4')
+    expect(inferAudioMimeType('no_ext', 'Opus')).toBe('audio/opus')
+    expect(inferAudioMimeType('no_ext')).toBe('audio/*')
+
+    expect(buildSafeShareFilename('Artist / Song?.mp3', 'Song')).toBe('Artist _ Song_.mp3')
+    expect(buildSafeShareFilename('untitled', 'My Track', 'flac')).toBe('untitled.flac')
   })
 })

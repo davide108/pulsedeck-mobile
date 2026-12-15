@@ -536,6 +536,7 @@ export function NowPlayingModal() {
                   currentTime={currentTime}
                   duration={totalSec}
                   palette={resolvedPalette}
+                  isPlaying={isPlaying}
                   onSeek={(sec) => void seekTo(sec)}
                 />
 
@@ -663,6 +664,7 @@ export function NowPlayingModal() {
                   currentTime={currentTime}
                   duration={totalSec}
                   palette={resolvedPalette}
+                  isPlaying={isPlaying}
                   onSeek={(sec) => void seekTo(sec)}
                 />
                 {renderCompactTransport()}

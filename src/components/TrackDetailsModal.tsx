@@ -121,8 +121,13 @@ export function TrackDetailsModal() {
       statusBarTranslucent
       onRequestClose={close}
     >
-      <Pressable style={styles.backdrop} onPress={close}>
+      <View style={styles.backdrop}>
         <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={close}
+          accessibilityLabel="Dismiss track info"
+        />
+        <View
           style={[
             styles.sheet,
             {
@@ -130,7 +135,6 @@ export function TrackDetailsModal() {
               borderTopColor: THEME.dockHighlight
             }
           ]}
-          onPress={(e) => e.stopPropagation()}
         >
           {track && (
             <>
@@ -176,6 +180,8 @@ export function TrackDetailsModal() {
 
               <ScrollView
                 style={styles.scroll}
+                nestedScrollEnabled
+                keyboardShouldPersistTaps="handled"
                 contentContainerStyle={[
                   styles.scrollContent,
                   { paddingBottom: Math.max(insets.bottom, 20) + 12 }
@@ -250,9 +256,7 @@ export function TrackDetailsModal() {
                       ]}
                     >
                       <Text style={styles.detailLabel}>{row.label}</Text>
-                      <Text selectable style={styles.detailValue}>
-                        {row.value}
-                      </Text>
+                      <Text style={styles.detailValue}>{row.value}</Text>
                     </View>
                   ))}
                 </View>
@@ -331,8 +335,8 @@ export function TrackDetailsModal() {
               </ScrollView>
             </>
           )}
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </Modal>
   )
 }
@@ -418,7 +422,7 @@ const styles = StyleSheet.create({
     opacity: 0.72
   },
   scroll: {
-    flexGrow: 0
+    flexShrink: 1
   },
   scrollContent: {
     paddingHorizontal: 18,

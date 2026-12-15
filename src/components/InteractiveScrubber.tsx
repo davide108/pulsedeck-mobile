@@ -1,5 +1,13 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  AppState,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type AppStateStatus,
+  type LayoutChangeEvent
+} from 'react-native'
 import {
   GestureDetector,
   useCompetingGestures,
@@ -7,11 +15,16 @@ import {
   useTapGesture
 } from 'react-native-gesture-handler'
 import Animated, {
+  cancelAnimation,
+  Easing,
+  interpolate,
   useAnimatedStyle,
   useSharedValue,
+  withRepeat,
   withSpring,
   withTiming
 } from 'react-native-reanimated'
+import Svg, { Path } from 'react-native-svg'
 import { scheduleOnRN } from 'react-native-worklets'
 import { useReducedMotion } from '../hooks/useReducedMotion'
 import { formatDuration } from '../shared/format'
@@ -23,26 +36,51 @@ interface InteractiveScrubberProps {
   currentTime: number
   duration: number
   palette: ResolvedThemePalette
+  isPlaying?: boolean
+  wavy?: boolean
   compact?: boolean
   onSeek: (seconds: number) => void
   onScrubStateChange?: (scrubbing: boolean) => void
 }
 
 const PILL_WIDTH = 58
+const THUMB_WIDTH = 5
+
+function buildWavePath(
+  totalWidth: number,
+  midY: number,
+  wavelength: number,
+  amplitude: number
+): string {
+  const half = wavelength / 2
+  const quarter = wavelength / 4
+  const count = Math.max(4, Math.ceil(totalWidth / wavelength) + 2)
+  let d = `M 0 ${midY}`
+  for (let i = 0; i < count; i++) {
+    const x0 = i * wavelength
+    d += ` Q ${x0 + quarter} ${midY - amplitude} ${x0 + half} ${midY}`
+    d += ` Q ${x0 + half + quarter} ${midY + amplitude} ${x0 + wavelength} ${midY}`
+  }
+  return d
+}
 
 /**
- * UI-thread gesture scrubber that expands on touch with a floating timestamp preview
- * and synchronized tabular-nums timecodes.
+ * UI-thread gesture scrubber with an Android notification-style animated squiggly
+ * progress wave while playing, flattening smoothly during pause or scrubbing.
  */
 export function InteractiveScrubber({
   currentTime,
   duration,
   palette,
+  isPlaying = false,
+  wavy = true,
   compact = false,
   onSeek,
   onScrubStateChange
 }: InteractiveScrubberProps) {
   const reducedMotion = useReducedMotion()
+  const [appActive, setAppActive] = useState(() => AppState.currentState === 'active')
+  const [layoutWidth, setLayoutWidth] = useState(0)
   const [scrubActive, setScrubActive] = useState(false)
   const [previewSec, setPreviewSec] = useState<number | null>(null)
   const [showRemaining, setShowRemaining] = useState(false)
@@ -60,6 +98,35 @@ export function InteractiveScrubber({
   const progressRatio = useSharedValue(totalSec > 0 ? safeCurrent / totalSec : 0)
   const lastReportedSec = useSharedValue(-1)
   const reducedMotionSV = useSharedValue(reducedMotion ? 1 : 0)
+  const wavePhase = useSharedValue(0)
+  const waveAmount = useSharedValue(0)
+
+  const waveHeight = compact ? 12 : 16
+  const wavelength = compact ? 22 : 28
+  const amplitude = compact ? 2.2 : 3.2
+  const strokeWidth = compact ? 2.6 : 3.2
+
+  const svgWidth = useMemo(() => {
+    const effectiveW = Math.max(240, layoutWidth)
+    return Math.ceil(effectiveW / wavelength + 2) * wavelength
+  }, [layoutWidth, wavelength])
+
+  const wavePath = useMemo(
+    () => buildWavePath(svgWidth, waveHeight / 2, wavelength, amplitude),
+    [amplitude, svgWidth, waveHeight, wavelength]
+  )
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener(
+      'change',
+      (nextState: AppStateStatus) => {
+        setAppActive(nextState === 'active')
+      }
+    )
+    return () => {
+      subscription.remove()
+    }
+  }, [])
 
   useEffect(() => {
     totalSecSV.value = totalSec
@@ -77,6 +144,31 @@ export function InteractiveScrubber({
       progressRatio.value = withTiming(nextRatio, { duration: 140 })
     }
   }, [progressRatio, reducedMotion, safeCurrent, totalSec])
+
+  const waveActive = Boolean(wavy && isPlaying && !scrubActive && !reducedMotion && appActive)
+
+  useEffect(() => {
+    waveAmount.value = reducedMotion
+      ? waveActive
+        ? 1
+        : 0
+      : withTiming(waveActive ? 1 : 0, { duration: 240 })
+
+    if (waveActive) {
+      wavePhase.value = 0
+      wavePhase.value = withRepeat(
+        withTiming(-wavelength, { duration: 1150, easing: Easing.linear }),
+        -1,
+        false
+      )
+    } else {
+      cancelAnimation(wavePhase)
+    }
+
+    return () => {
+      cancelAnimation(wavePhase)
+    }
+  }, [reducedMotion, waveActive, waveAmount, wavePhase, wavelength])
 
   const handleScrubStart = useCallback(
     (sec: number) => {
@@ -175,34 +267,52 @@ export function InteractiveScrubber({
 
   const composedGesture = useCompetingGestures(panGesture, tapGesture)
 
-  const baseHeight = compact ? 3.5 : 4.5
-  const activeHeight = compact ? 7.5 : 9
-  const thumbSize = compact ? 10 : 12
+  const baseHeight = compact ? 3 : 3.5
+  const activeHeight = compact ? 6.5 : 8
+  const thumbHeight = compact ? 14 : 18
 
   const trackAnimatedStyle = useAnimatedStyle(() => {
     const targetH = isScrubbing.value === 1 ? activeHeight : baseHeight
     return {
-      height: reducedMotionSV.value === 1
-        ? targetH
-        : withSpring(targetH, { damping: 18, stiffness: 320 })
+      height:
+        reducedMotionSV.value === 1
+          ? targetH
+          : withSpring(targetH, { damping: 18, stiffness: 320 })
     }
   })
 
-  const fillAnimatedStyle = useAnimatedStyle(() => {
+  const straightFillAnimatedStyle = useAnimatedStyle(() => {
     const ratio = isScrubbing.value === 1 ? scrubRatio.value : progressRatio.value
     const clamped = Math.min(1, Math.max(0, ratio))
     return {
-      width: trackWidth.value > 0 ? clamped * trackWidth.value : 0
+      width: trackWidth.value > 0 ? clamped * trackWidth.value : 0,
+      opacity: isScrubbing.value === 1 ? 1 : 1 - waveAmount.value
     }
   })
+
+  const waveClipAnimatedStyle = useAnimatedStyle(() => {
+    const ratio = isScrubbing.value === 1 ? scrubRatio.value : progressRatio.value
+    const clamped = Math.min(1, Math.max(0, ratio))
+    return {
+      width: trackWidth.value > 0 ? clamped * trackWidth.value : 0,
+      opacity: isScrubbing.value === 1 ? 0 : waveAmount.value
+    }
+  })
+
+  const waveMotionAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: wavePhase.value },
+      { scaleY: interpolate(waveAmount.value, [0, 1], [0.2, 1]) }
+    ]
+  }))
 
   const thumbAnimatedStyle = useAnimatedStyle(() => {
     const w = trackWidth.value
     const ratio = isScrubbing.value === 1 ? scrubRatio.value : progressRatio.value
     const clamped = Math.min(1, Math.max(0, ratio))
-    const rawX = clamped * w - thumbSize / 2
-    const translateX = w > thumbSize ? Math.min(w - thumbSize, Math.max(0, rawX)) : 0
-    const targetScale = isScrubbing.value === 1 ? 1.45 : 1
+    const rawX = clamped * w - THUMB_WIDTH / 2
+    const translateX = w > THUMB_WIDTH ? Math.min(w - THUMB_WIDTH, Math.max(0, rawX)) : 0
+    const targetScale = isScrubbing.value === 1 ? 1.25 : 1
     return {
       transform: [
         { translateX },
@@ -251,6 +361,7 @@ export function InteractiveScrubber({
     const w = e.nativeEvent.layout.width
     if (w > 0) {
       trackWidth.value = w
+      setLayoutWidth(w)
     }
   }
 
@@ -301,22 +412,43 @@ export function InteractiveScrubber({
           </Animated.View>
 
           <View style={styles.barFrame}>
+            {/* Straight track & straight fill (shown when paused, scrubbing, or reduced motion) */}
             <Animated.View style={[styles.track, trackAnimatedStyle]}>
               <Animated.View
                 style={[
                   styles.fill,
                   { backgroundColor: palette.glow },
-                  fillAnimatedStyle
+                  straightFillAnimatedStyle
                 ]}
               />
             </Animated.View>
+
+            {/* Animated Android-style wavy fill (active playback) */}
+            <Animated.View
+              pointerEvents="none"
+              style={[styles.waveClip, { height: waveHeight }, waveClipAnimatedStyle]}
+            >
+              <Animated.View style={waveMotionAnimatedStyle}>
+                <Svg width={svgWidth} height={waveHeight}>
+                  <Path
+                    d={wavePath}
+                    stroke={palette.glow}
+                    strokeWidth={strokeWidth}
+                    strokeLinecap="round"
+                    fill="none"
+                  />
+                </Svg>
+              </Animated.View>
+            </Animated.View>
+
+            {/* Material 3 Vertical Capsule Handle */}
             <Animated.View
               style={[
                 styles.thumb,
                 {
-                  width: thumbSize,
-                  height: thumbSize,
-                  borderRadius: thumbSize / 2,
+                  width: THUMB_WIDTH,
+                  height: thumbHeight,
+                  borderRadius: 3,
                   backgroundColor: palette.glow,
                   shadowColor: palette.glow
                 },
@@ -399,13 +531,19 @@ const styles = StyleSheet.create({
   track: {
     width: '100%',
     borderRadius: 6,
-    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
     overflow: 'hidden',
     justifyContent: 'center'
   },
   fill: {
     height: '100%',
     borderRadius: 6
+  },
+  waveClip: {
+    position: 'absolute',
+    left: 0,
+    overflow: 'hidden',
+    justifyContent: 'center'
   },
   thumb: {
     position: 'absolute',

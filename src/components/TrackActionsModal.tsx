@@ -2,18 +2,19 @@ import { Ionicons } from '@expo/vector-icons'
 import { LinearGradient } from 'expo-linear-gradient'
 import { useEffect, useState } from 'react'
 import {
+  ActivityIndicator,
   Alert,
   Image,
   Modal,
   Pressable,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   TextInput,
   View
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { shareTrackFile } from '../services/trackShare'
 import { parseArtistList } from '../shared/artists'
 import { triggerLightHaptic, triggerSelectionHaptic } from '../shared/haptics'
 import { useLibraryStore } from '../store/useLibraryStore'
@@ -52,17 +53,20 @@ export function TrackActionsModal() {
   const [newPlaylistName, setNewPlaylistName] = useState('')
   const [feedback, setFeedback] = useState<string | null>(null)
   const [addedPlaylistIds, setAddedPlaylistIds] = useState<Set<number>>(() => new Set())
+  const [sharing, setSharing] = useState(false)
 
   useEffect(() => {
     setFeedback(null)
     setNewPlaylistName('')
     setAddedPlaylistIds(new Set())
+    setSharing(false)
   }, [track?.id])
 
   const close = () => {
     setFeedback(null)
     setNewPlaylistName('')
     setAddedPlaylistIds(new Set())
+    setSharing(false)
     setActionTrack(null)
   }
 
@@ -111,8 +115,13 @@ export function TrackActionsModal() {
       statusBarTranslucent
       onRequestClose={close}
     >
-      <Pressable style={styles.backdrop} onPress={close}>
+      <View style={styles.backdrop}>
         <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={close}
+          accessibilityLabel="Close track actions"
+        />
+        <View
           style={[
             styles.sheet,
             {
@@ -120,7 +129,6 @@ export function TrackActionsModal() {
               borderTopColor: THEME.dockHighlight
             }
           ]}
-          onPress={(e) => e.stopPropagation()}
         >
           {track && (
             <>
@@ -184,6 +192,8 @@ export function TrackActionsModal() {
 
               <ScrollView
                 style={styles.scroll}
+                nestedScrollEnabled
+                keyboardShouldPersistTaps="handled"
                 contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
                 showsVerticalScrollIndicator={false}
               >
@@ -443,22 +453,36 @@ export function TrackActionsModal() {
 
                   <Pressable
                     onPress={() => {
+                      if (sharing) return
                       triggerLightHaptic()
-                      void Share.share({
-                        message: `${track.title} — ${track.artist} (${track.album})`,
-                        title: track.title
+                      setSharing(true)
+                      void shareTrackFile(track).then((res) => {
+                        setSharing(false)
+                        if (!res.ok) {
+                          Alert.alert(
+                            'Unable to Share Track',
+                            res.error ?? 'Could not access the audio file.'
+                          )
+                        }
                       })
                     }}
+                    disabled={sharing}
                     accessibilityRole="button"
-                    accessibilityLabel={`Share ${track.title}`}
+                    accessibilityLabel={`Share audio file for ${track.title}`}
                     style={({ pressed }) => [
                       styles.actionRow,
                       styles.rowLast,
                       pressed && styles.pressed
                     ]}
                   >
-                    <Ionicons name="share-social-outline" size={19} color={THEME.text} />
-                    <Text style={styles.actionLabel}>Share Track Info</Text>
+                    {sharing ? (
+                      <ActivityIndicator size="small" color={palette.glow} />
+                    ) : (
+                      <Ionicons name="share-social-outline" size={19} color={THEME.text} />
+                    )}
+                    <Text style={styles.actionLabel}>
+                      {sharing ? 'Preparing Track...' : 'Share Track'}
+                    </Text>
                   </Pressable>
                 </View>
 
@@ -477,8 +501,8 @@ export function TrackActionsModal() {
               </ScrollView>
             </>
           )}
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </Modal>
   )
 }
@@ -579,6 +603,7 @@ const styles = StyleSheet.create({
     fontWeight: '600'
   },
   scroll: {
+    flexShrink: 1,
     paddingHorizontal: 18
   },
   bentoRow: {
