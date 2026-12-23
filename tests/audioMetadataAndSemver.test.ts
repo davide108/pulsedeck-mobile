@@ -355,8 +355,8 @@ describe('binary audio metadata & duration parser', () => {
 })
 
 describe('semver comparison for GitHub updates', () => {
-  it('exposes current APP_VERSION 0.3.3 and compares semantic versions accurately', () => {
-    expect(APP_VERSION).toBe('0.3.3')
+  it('exposes current APP_VERSION 0.3.4 and compares semantic versions accurately', () => {
+    expect(APP_VERSION).toBe('0.3.4')
     expect(compareSemver('v0.2.1', '0.2.0')).toBe(1)
     expect(compareSemver('0.3.0', 'v0.2.1')).toBe(1)
     expect(compareSemver('1.0.0', '0.9.9')).toBe(1)

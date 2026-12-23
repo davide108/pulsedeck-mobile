@@ -10,6 +10,11 @@ import {
   type AudioPlaylistStatus
 } from 'expo-audio'
 import { Platform } from 'react-native'
+import {
+  didRepeatOneWrapAround,
+  resolveProgressAnchorSeekTarget,
+  shouldTriggerProgressAnchorSync
+} from '../shared/progressAnchor'
 import type { MobileTrack, RepeatMode } from '../shared/types'
 
 export interface PlaybackTickSnapshot {
@@ -74,7 +79,10 @@ class MobileAudioEngine {
   private finishedEmitted = false
   private isMutatingQueue = false
   private mutationClearTimer: ReturnType<typeof setTimeout> | null = null
-  private progressAnchorTimer: ReturnType<typeof setTimeout> | null = null
+  private pendingProgressAnchorSync = false
+  private anchorNotBeforeMs = 0
+  private lastObservedTime = 0
+  private currentRepeatMode: RepeatMode = 'off'
   private currentTrack: MobileTrack | null = null
   private windowTracks: MobileTrack[] = []
   private currentWindowIndex = 0
@@ -127,6 +135,40 @@ class MobileAudioEngine {
             error: errorMessage
           }
 
+          const prevObservedTime = this.lastObservedTime
+          this.lastObservedTime = snapshot.currentTime
+
+          if (
+            Platform.OS === 'android' &&
+            !this.isMutatingQueue &&
+            this.currentTrack !== null &&
+            this.currentRepeatMode === 'one' &&
+            didRepeatOneWrapAround(prevObservedTime, snapshot.currentTime, snapshot.duration)
+          ) {
+            this.updateLockScreenMetadata(this.currentTrack)
+            this.armAndroidProgressAnchorSync(120)
+          }
+
+          if (
+            Platform.OS === 'android' &&
+            this.playlist === playlist &&
+            shouldTriggerProgressAnchorSync({
+              pending: this.pendingProgressAnchorSync,
+              isMutatingQueue: this.isMutatingQueue,
+              nowMs: Date.now(),
+              notBeforeMs: this.anchorNotBeforeMs,
+              isPlaying: snapshot.isPlaying,
+              isLoaded: snapshot.isLoaded,
+              isBuffering: snapshot.isBuffering,
+              duration: snapshot.duration,
+              currentTime: snapshot.currentTime
+            })
+          ) {
+            this.pendingProgressAnchorSync = false
+            const target = resolveProgressAnchorSeekTarget(snapshot.currentTime)
+            void playlist.seekTo(target).catch(() => {})
+          }
+
           for (const listener of this.tickListeners) {
             listener(snapshot)
           }
@@ -162,8 +204,9 @@ class MobileAudioEngine {
           this.currentWindowIndex = currentIndex
           this.currentTrack = nextTrack
           this.finishedEmitted = false
+          this.lastObservedTime = 0
           this.updateLockScreenMetadata(nextTrack)
-          this.scheduleAndroidProgressAnchorSync(playlist, currentIndex)
+          this.armAndroidProgressAnchorSync(120)
           for (const listener of this.trackChangedListeners) {
             listener(nextTrack)
           }
@@ -197,42 +240,23 @@ class MobileAudioEngine {
     }
   }
 
-  private clearProgressAnchorTimer(): void {
-    if (this.progressAnchorTimer) {
-      clearTimeout(this.progressAnchorTimer)
-      this.progressAnchorTimer = null
-    }
+  private clearPendingProgressAnchor(): void {
+    this.pendingProgressAnchorSync = false
+    this.anchorNotBeforeMs = 0
   }
 
-  private scheduleAndroidProgressAnchorSync(
-    playlist: AudioPlaylist,
-    expectedWindowIndex: number
-  ): void {
+  private armAndroidProgressAnchorSync(delayMs: number): void {
     if (Platform.OS !== 'android') return
-    this.clearProgressAnchorTimer()
-    // Let lock-screen metadata propagate to MediaSession first, then trigger a
-    // DISCONTINUITY_REASON_SEEK at 0s so Android SystemUI & Bluetooth AVRCP
-    // publish a fresh PlaybackState position anchor instead of staying clamped
-    // at the previous track's end.
-    this.progressAnchorTimer = setTimeout(() => {
-      this.progressAnchorTimer = null
-      if (
-        this.playlist !== playlist ||
-        this.isMutatingQueue ||
-        this.currentWindowIndex !== expectedWindowIndex ||
-        !playlist.playing
-      ) {
-        return
-      }
-      const pos = playlist.currentTime
-      if (Number.isFinite(pos) && pos >= 0 && pos < 1.5) {
-        void playlist.seekTo(0).catch(() => {})
-      }
-    }, 80)
+    // Wait briefly for lock-screen metadata to propagate to MediaSession, then
+    // trigger DISCONTINUITY_REASON_SEEK on the next live playback status tick
+    // once isPlaying && isLoaded && duration > 0 (immune to screen-off timer
+    // throttling and buffering gaps).
+    this.pendingProgressAnchorSync = true
+    this.anchorNotBeforeMs = Date.now() + delayMs
   }
 
   private beginQueueMutation(): void {
-    this.clearProgressAnchorTimer()
+    this.clearPendingProgressAnchor()
     if (this.mutationClearTimer) {
       clearTimeout(this.mutationClearTimer)
       this.mutationClearTimer = null
@@ -267,6 +291,8 @@ class MobileAudioEngine {
 
     this.beginQueueMutation()
     this.finishedEmitted = false
+    this.lastObservedTime = 0
+    this.currentRepeatMode = repeatMode
     this.currentTrack = targetTrack
     this.currentWindowIndex = windowActiveIndex
     playlist.loop = mapRepeatToLoopMode(repeatMode)
@@ -286,6 +312,7 @@ class MobileAudioEngine {
 
     this.ensureLockScreenSession(playlist, targetTrack)
     playlist.play()
+    this.armAndroidProgressAnchorSync(380)
     this.endQueueMutation()
   }
 
@@ -300,6 +327,7 @@ class MobileAudioEngine {
     const targetTrack = windowTracks[windowActiveIndex]
     if (!targetTrack || targetTrack.id !== this.currentTrack.id) return
 
+    this.currentRepeatMode = repeatMode
     playlist.loop = mapRepeatToLoopMode(repeatMode)
 
     const nativeCount = playlist.trackCount
@@ -335,6 +363,7 @@ class MobileAudioEngine {
   }
 
   setRepeatMode(repeatMode: RepeatMode): void {
+    this.currentRepeatMode = repeatMode
     if (!this.playlist) return
     this.playlist.loop = mapRepeatToLoopMode(repeatMode)
   }
@@ -357,6 +386,7 @@ class MobileAudioEngine {
     this.currentTrack = null
     this.windowTracks = []
     this.currentWindowIndex = 0
+    this.lastObservedTime = 0
     this.finishedEmitted = true
     this.lockScreenActive = false
     try {
@@ -371,9 +401,10 @@ class MobileAudioEngine {
   }
 
   async seekTo(seconds: number): Promise<void> {
-    this.clearProgressAnchorTimer()
+    this.clearPendingProgressAnchor()
     const playlist = await this.ensureReady()
     const target = Math.max(0, Number.isFinite(seconds) ? seconds : 0)
+    this.lastObservedTime = target
     this.finishedEmitted = false
     await playlist.seekTo(target)
   }
@@ -415,7 +446,8 @@ class MobileAudioEngine {
   }
 
   dispose(): void {
-    this.clearProgressAnchorTimer()
+    this.clearPendingProgressAnchor()
+    this.lastObservedTime = 0
     if (this.mutationClearTimer) {
       clearTimeout(this.mutationClearTimer)
       this.mutationClearTimer = null
